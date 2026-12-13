@@ -318,8 +318,8 @@ function Landing() {
             <em>we come near.</em>
           </h2>
           <p>
-            Tow pricing is based on your zone and distance. Fuel pricing shows
-            the current rate per litre plus delivery. You’ll see your estimate
+            Tow demo pricing is ₹20/km in Chennai. Fuel pricing shows the
+            configured rate per litre plus delivery. You’ll see your estimate
             before the request goes out.
           </p>
           <Link to="/app/service" className="text-link">
@@ -525,10 +525,12 @@ function PublicPolicy({ kind }: { kind: "privacy" | "terms" }) {
             </p>
             <h2>Prices and payments</h2>
             <p>
-              The Chennai tow rate of ₹20 per kilometre is sample pricing for
-              demonstration only. It is not an offer for a real service. Payment
-              checkout is restricted to Razorpay test mode when configured; no
-              live payment should be made through this demonstration.
+              The tow demo rate is ₹20 per kilometre in Chennai, with no base
+              fee. Other cities and fuel rates are not configured yet. This is
+              sample pricing for demonstration only, not an offer for a real
+              service. Payment checkout is restricted to Razorpay test mode when
+              configured; no live payment should be made through this
+              demonstration.
             </p>
             <h2>Accounts and provider applications</h2>
             <p>
@@ -725,10 +727,9 @@ function Onboarding() {
       navigate("/login", { replace: true });
       return;
     }
-    const { error } = await supabase
-      .from("profiles")
-      .update({ phone: normalizedPhone })
-      .eq("id", session.user.id);
+    const { error } = await supabase.rpc("save_my_phone", {
+      p_phone: normalizedPhone,
+    });
     setBusy(false);
     if (error) setMessage("We couldn’t save that number. Please try again.");
     else navigate("/app", { replace: true });
@@ -1087,13 +1088,14 @@ function PaymentDemo() {
   const [requestId, setRequestId] = useState("");
   const [busy, setBusy] = useState(false);
   async function payWithRazorpay() {
-    if (!supabase || !requestId.trim()) {
+    const client = supabase;
+    if (!client || !requestId.trim()) {
       setState("Enter the completed service request ID first.");
       return;
     }
     setBusy(true);
     setState("");
-    const { data: order, error } = await supabase.functions.invoke(
+    const { data: order, error } = await client.functions.invoke(
       "create-payment-order",
       { body: { request_id: requestId.trim() } },
     );
@@ -1129,7 +1131,7 @@ function PaymentDemo() {
         description: "AtowIN completed roadside service",
         handler: async (result) => {
           const { data: verified, error: verifyError } =
-            await supabase.functions.invoke("verify-payment", {
+            await client.functions.invoke("verify-payment", {
               body: { request_id: requestId.trim(), ...result },
             });
           setState(
@@ -1950,8 +1952,10 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
               </div>
             )}
             <p className="notice">
-              Prices come from the server’s active zone rules. No payment is
-              taken when requesting service.
+              {service === "tow"
+                ? "Tow demo rate: ₹20/km in Chennai (no base fee). The server calculates the quote from your route."
+                : "Fuel rates are not configured yet. The server must return a quote before you can send a request."}{" "}
+              No payment is taken when requesting service.
             </p>
             <button
               type="button"
