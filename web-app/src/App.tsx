@@ -1,3 +1,4 @@
+import { Jobs } from "./Jobs";
 import {
   Link,
   Routes,
@@ -25,7 +26,7 @@ import { APP_CONFIG } from "../../packages/shared/src/index";
 import { SCREEN_DEFINITIONS } from "../../packages/shared/src/screens";
 const ENABLE_SWIGGY = import.meta.env.VITE_ENABLE_SWIGGY === "true";
 const ENABLE_FUEL_DELIVERY =
-  import.meta.env.VITE_ENABLE_FUEL_DELIVERY !== "false";
+  import.meta.env.VITE_ENABLE_FUEL_DELIVERY === "true";
 type InstallChoice = { outcome: "accepted" | "dismissed" };
 type InstallEvent = Event & {
   prompt: () => Promise<void>;
@@ -141,8 +142,8 @@ function Landing() {
             road? <em>We move.</em>
           </h1>
           <p className="hero-intro">
-            A tow truck or a little fuel, right where you need it. Request help,
-            see who’s coming, get back to your day.
+            Try the towing demo. No real roadside service is dispatched. Request
+            help, see who’s coming, get back to your day.
           </p>
           <div
             className="service-switch"
@@ -318,9 +319,8 @@ function Landing() {
             <em>we come near.</em>
           </h2>
           <p>
-            Tow demo pricing is ₹20/km in Chennai. Fuel pricing shows the
-            configured rate per litre plus delivery. You’ll see your estimate
-            before the request goes out.
+            Towing costs ₹20/km in the demo, measured directly between pins.
+            You’ll see your estimate before the request goes out.
           </p>
           <Link to="/app/service" className="text-link">
             See how pricing works <ArrowRight size={16} />
@@ -525,12 +525,11 @@ function PublicPolicy({ kind }: { kind: "privacy" | "terms" }) {
             </p>
             <h2>Prices and payments</h2>
             <p>
-              The tow demo rate is ₹20 per kilometre in Chennai, with no base
-              fee. Other cities and fuel rates are not configured yet. This is
-              sample pricing for demonstration only, not an offer for a real
-              service. Payment checkout is restricted to Razorpay test mode when
-              configured; no live payment should be made through this
-              demonstration.
+              The tow demo rate is ₹20 per kilometre with no base fee, measured
+              directly between pins. This is sample pricing for demonstration
+              only, not an offer for a real service. Payment checkout is
+              restricted to Razorpay test mode when configured; no live payment
+              should be made through this demonstration.
             </p>
             <h2>Accounts and provider applications</h2>
             <p>
@@ -571,17 +570,10 @@ function Placeholder({ title, role }: { title: string; role: string }) {
         </div>
         <h1>{title}</h1>
         <p>
-          This screen is mapped in the product plan. Continue with your request
-          to reach the next step.
+          {role.includes("404")
+            ? "This page is unavailable."
+            : "This feature is unavailable in the demo."}
         </p>
-        <label className="input-label">
-          Mobile number{" "}
-          <input
-            aria-label="Mobile number"
-            placeholder="+91 00000 00000"
-            data-testid="phone-input"
-          />
-        </label>
         <Link className="primary-cta" to="/login" data-testid="continue">
           Continue <ArrowRight size={18} />
         </Link>
@@ -698,11 +690,19 @@ function Onboarding() {
       else {
         client
           .from("profiles")
-          .select("phone")
+          .select("phone,role")
           .eq("id", data.session.user.id)
           .maybeSingle()
           .then(({ data: profile }) => {
-            if (profile?.phone) setPhone(profile.phone);
+            if (profile?.phone || profile?.role === "admin")
+              navigate(
+                profile.role === "admin"
+                  ? "/admin"
+                  : profile.role === "provider"
+                    ? "/provider"
+                    : "/app",
+                { replace: true },
+              );
           });
       }
     });
@@ -732,7 +732,21 @@ function Onboarding() {
     });
     setBusy(false);
     if (error) setMessage("We couldn’t save that number. Please try again.");
-    else navigate("/app", { replace: true });
+    else {
+      const { data } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", session.user.id)
+        .single();
+      navigate(
+        data?.role === "admin"
+          ? "/admin"
+          : data?.role === "provider"
+            ? "/provider"
+            : "/app",
+        { replace: true },
+      );
+    }
   }
   return (
     <main className="app-shell">
@@ -760,7 +774,7 @@ function Onboarding() {
               type="tel"
               inputMode="numeric"
               autoComplete="tel-national"
-              pattern="(?:\+?91[ -]?)?[6-9][0-9 -]{9}"
+
               maxLength={16}
               placeholder="98765 43210"
               required
@@ -958,6 +972,9 @@ function CustomerHome() {
               Request fuel delivery <ArrowRight size={16} />
             </Link>
           )}
+          <Link className="text-link" to="/signup">
+            Apply as a provider
+          </Link>
           <Link className="text-link" to="/app/orders">
             View request history
           </Link>
@@ -1073,7 +1090,7 @@ function ProviderHome() {
           </Link>
         )}
         <Link className="text-link" to="/provider/history">
-          Past jobs
+          Active jobs and history
         </Link>
         <p className="notice">
           Only admins can approve KYC. Online dispatch requires an approved
@@ -1085,7 +1102,9 @@ function ProviderHome() {
 }
 function PaymentDemo() {
   const [state, setState] = useState("");
-  const [requestId, setRequestId] = useState("");
+  const [requestId, setRequestId] = useState(
+    new URLSearchParams(useLocation().search).get("request") ?? "",
+  );
   const [busy, setBusy] = useState(false);
   async function payWithRazorpay() {
     const client = supabase;
@@ -1235,6 +1254,7 @@ function MapPreview({
           className="map-raster"
           aria-label={`Choose ${label.toLowerCase()} location on map`}
           onClick={(event) => {
+            if (event.detail === 0) return;
             const bounds = event.currentTarget.getBoundingClientRect();
             const point = coordinatesAtMapPoint(
               lat,
@@ -1245,7 +1265,20 @@ function MapPreview({
             onSelect(point.latitude, point.longitude);
           }}
         >
-          <div className="map-tile-grid" aria-hidden="true">
+          <div
+            className="map-tile-grid"
+            style={{
+              marginLeft: 128 - ((((lon + 180) / 360) * 16384) % 1) * 256,
+              marginTop:
+                128 -
+                ((((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) /
+                  2) *
+                  16384) %
+                  1) *
+                  256,
+            }}
+            aria-hidden="true"
+          >
             {tiles.map(({ x, y, z }) => (
               <img
                 key={`${z}/${x}/${y}`}
@@ -1486,11 +1519,12 @@ function ProviderApplications() {
   );
 }
 function AdminConsole() {
-  if (window.location.pathname === "/admin/providers")
+  if (useLocation().pathname === "/admin/providers")
     return <ProviderApplications />;
   return <AdminRequestMonitor />;
 }
 function AdminRequestMonitor() {
+  const [search, setSearch] = useState("");
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [rows, setRows] = useState<AdminRequest[]>([]);
   const [message, setMessage] = useState("");
@@ -1588,7 +1622,7 @@ function AdminRequestMonitor() {
         </p>
         <div className="metric-grid">
           <article>
-            <span>All requests</span>
+            <span>Latest requests</span>
             <b>{rows.length}</b>
           </article>
           <article>
@@ -1612,6 +1646,14 @@ function AdminRequestMonitor() {
         <section className="admin-panel">
           <div className="panel-head">
             <h2>Service requests</h2>
+            <label>
+              Filter latest requests{" "}
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Reference, status or landmark"
+              />
+            </label>
             <span>{rows.length} latest</span>
           </div>
           <div className="table-scroll">
@@ -1627,33 +1669,40 @@ function AdminRequestMonitor() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <code>{r.id.slice(0, 8)}</code>
-                      <small>
-                        {r.customer_id.slice(0, 8)} ·{" "}
-                        {r.provider_id?.slice(0, 8) ?? "unassigned"}
-                      </small>
-                    </td>
-                    <td>
-                      {r.service_type === "tow" ? "Towing" : "Fuel delivery"}
-                    </td>
-                    <td>
-                      <span className={`status-pill status-${r.status}`}>
-                        {r.status.replaceAll("_", " ")}
-                      </span>
-                    </td>
-                    <td>
-                      {r.pickup_label ?? r.pickup}
-                      {r.dropoff_label && (
-                        <small>Drop-off: {r.dropoff_label}</small>
-                      )}
-                    </td>
-                    <td>{r.price === null ? "Not priced" : `₹${r.price}`}</td>
-                    <td>{new Date(r.created_at).toLocaleString("en-IN")}</td>
-                  </tr>
-                ))}
+                {rows
+                  .filter((r) =>
+                    Object.values(r)
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(search.trim().toLowerCase()),
+                  )
+                  .map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <code>{r.id.slice(0, 8)}</code>
+                        <small>
+                          {r.customer_id.slice(0, 8)} ·{" "}
+                          {r.provider_id?.slice(0, 8) ?? "unassigned"}
+                        </small>
+                      </td>
+                      <td>
+                        {r.service_type === "tow" ? "Towing" : "Fuel delivery"}
+                      </td>
+                      <td>
+                        <span className={`status-pill status-${r.status}`}>
+                          {r.status.replaceAll("_", " ")}
+                        </span>
+                      </td>
+                      <td>
+                        {r.pickup_label ?? r.pickup}
+                        {r.dropoff_label && (
+                          <small>Drop-off: {r.dropoff_label}</small>
+                        )}
+                      </td>
+                      <td>{r.price === null ? "Not priced" : `₹${r.price}`}</td>
+                      <td>{new Date(r.created_at).toLocaleString("en-IN")}</td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
             {!rows.length && !busy && (
@@ -1669,6 +1718,7 @@ function AdminRequestMonitor() {
   );
 }
 function ServiceDesk({ provider = false }: { provider?: boolean }) {
+  const navigate = useNavigate();
   const [session, setSession] = useState<Session | null>(null);
   const [service, setService] = useState<"tow" | "fuel">("tow");
   const [pickupLat, setPickupLat] = useState("13.0827");
@@ -1743,9 +1793,8 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
       return;
     }
     const requestId = (data as { id: string }).id;
-    setNotice(
-      `Request sent · ₹${quote.price_inr} estimated · Reference: ${requestId}. An approved online provider can accept it.`,
-    );
+    setQuote(null);
+    navigate("/app/orders/" + requestId);
     setBusy(false);
   }
   async function getPriceEstimate() {
@@ -1760,25 +1809,24 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
     setBusy(true);
     setNotice("");
     setQuote(null);
-    const { data, error } = await supabase.functions.invoke("estimate-price", {
-      body: {
-        service_type: service,
-        pickup: { lat: Number(pickupLat), lon: Number(pickupLng) },
-        dropoff:
-          service === "tow"
-            ? { lat: Number(dropLat), lon: Number(dropLng) }
-            : null,
-        fuel_type: service === "fuel" ? fuelType : null,
-        litres: service === "fuel" ? Number(litres) : null,
-      },
-    });
-    if (error || typeof data?.price_inr !== "number") {
-      setNotice(
-        data?.error ?? "Pricing is not configured for this service area yet.",
-      );
-    } else {
-      setQuote({ price_inr: data.price_inr, distance_km: data.distance_km });
+    if (service !== "tow") {
+      setBusy(false);
+      setNotice("Fuel delivery is unavailable.");
+      return;
     }
+    const { data, error } = await supabase.rpc("tow_quote", {
+      p_pickup_lat: Number(pickupLat),
+      p_pickup_lon: Number(pickupLng),
+      p_dropoff_lat: Number(dropLat),
+      p_dropoff_lon: Number(dropLng),
+    });
+    if (error || typeof data?.price_inr !== "number")
+      setNotice(
+        error?.code === "42501"
+          ? "Use a customer account to request a tow."
+          : "Check that both pins are different and retry.",
+      );
+    else setQuote(data);
     setBusy(false);
   }
   async function accept(id: string) {
@@ -1790,8 +1838,7 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
     });
     if (error) setNotice(error.message);
     else {
-      setNotice(`Job accepted: ${id}`);
-      await loadJobs();
+      navigate("/provider/job");
     }
     setBusy(false);
   }
@@ -1953,7 +2000,7 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
             )}
             <p className="notice">
               {service === "tow"
-                ? "Tow demo rate: ₹20/km in Chennai (no base fee). The server calculates the quote from your route."
+                ? "Tow demo rate: ₹20/km with no base fee. Confirm both pins. Distance is straight-line, and typing a label does not move a pin."
                 : "Fuel rates are not configured yet. The server must return a quote before you can send a request."}{" "}
               No payment is taken when requesting service.
             </p>
@@ -2029,7 +2076,28 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/app/tow" element={<ServiceDesk />} />
-      <Route path="/app/fuel" element={<ServiceDesk />} />
+      <Route
+        path="/app/fuel"
+        element={
+          <Placeholder
+            title="Fuel delivery unavailable"
+            role="Service paused"
+          />
+        }
+      />
+      <Route path="/app/orders" element={<Jobs />} />
+      <Route path="/app/orders/:id" element={<Jobs />} />
+      {["/app/tracking", "/app/searching", "/app/complete"].map((path) => (
+        <Route key={path} path={path} element={<Jobs />} />
+      ))}
+      {["/provider/job", "/provider/complete", "/provider/history"].map(
+        (path) => (
+          <Route key={path} path={path} element={<Jobs provider />} />
+        ),
+      )}
+      <Route path="/provider/kyc" element={<ProviderApplication />} />
+      <Route path="/provider/verification" element={<ProviderHome />} />
+      <Route path="/app/estimate" element={<ServiceDesk />} />
       <Route path="/provider/incoming" element={<ServiceDesk provider />} />
       <Route path="/app" element={<CustomerHome />} />
       <Route path="/admin/*" element={<AdminConsole />} />

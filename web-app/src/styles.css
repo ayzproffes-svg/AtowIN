@@ -1485,6 +1485,19 @@ footer small {
 }
 
 @media (prefers-color-scheme: dark) {
+  .placeholder > p:not(.notice),
+  .placeholder .request-form label,
+  .placeholder-note,
+  .phone-control span {
+    color: #f1ede2;
+  }
+  .service-desk,
+  .admin-shell,
+  .public-policy {
+    --ink: #111;
+    --paper: #fffdf7;
+    --line: rgba(17, 17, 17, 0.3);
+  }
   :root {
     --paper: #111111;
     --ink: #f1ede2;
@@ -1524,6 +1537,21 @@ footer small {
     background: var(--ink);
     color: var(--paper);
   }
+}
+.notice,
+.placeholder > p.notice {
+  color: #302000;
+}
+.job-card input {
+  max-width: 100%;
+  padding: 10px;
+}
+.job-card,
+.job-list {
+  min-width: 0;
+}
+.service-desk a:not(.primary-cta) {
+  text-decoration: underline;
 }
 
 .navlinks a {
