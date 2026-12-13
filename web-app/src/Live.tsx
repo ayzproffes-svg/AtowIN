@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "./supabase";
 import { getOpenStreetMapTiles } from "./map-tiles";
 export function Position() {
@@ -256,13 +256,16 @@ export function Lookup({
   label: string;
   choose: (name: string, lat: number, lon: number) => void;
 }) {
+  const activeQuery = useRef(0);
   const [results, list] = useState<Place[]>([]),
     [status, set] = useState("");
   useEffect(() => {
     list([]);
     set("");
+    activeQuery.current++;
   }, [label]);
   async function find() {
+    const sequence = ++activeQuery.current;
     set("Searching…");
     list([]);
     try {
@@ -273,11 +276,24 @@ export function Lookup({
         limit: "8",
         lang: "en",
       }).toString();
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      let res: Response;
+      try {
+        res = await fetch("/api/places?q=" + encodeURIComponent(label.trim()), {
+          signal: AbortSignal.timeout(8500),
+        });
+        if (
+          !res.ok ||
+          !res.headers.get("content-type")?.includes("application/json")
+        )
+          throw Error();
+      } catch {
+        res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      }
       if (!res.ok) throw Error();
       const places: Place[] = (await res.json()).features.filter(
         (p: Place) => p.properties.countrycode?.toUpperCase() === "IN",
       );
+      if (sequence !== activeQuery.current) return;
       list(places);
       set(
         places.length
@@ -285,6 +301,7 @@ export function Lookup({
           : "No match. Add a city or select a pin.",
       );
     } catch {
+      if (sequence !== activeQuery.current) return;
       set("Lookup unavailable. Select a pin manually.");
     }
   }
@@ -298,6 +315,34 @@ export function Lookup({
       >
         Find on map
       </button>{" "}
+      <button
+        type="button"
+        className="secondary-button"
+        onClick={() => {
+          const id = ++activeQuery.current;
+          if (!navigator.geolocation) return set("GPS unavailable.");
+          set("Locating…");
+          navigator.geolocation.getCurrentPosition(
+            ({ coords }) => {
+              if (id === activeQuery.current) {
+                choose(
+                  label.trim() || "Current location",
+                  coords.latitude,
+                  coords.longitude,
+                );
+                set("Pin updated with GPS.");
+              }
+            },
+            () => {
+              if (id === activeQuery.current)
+                set("Location denied or unavailable. Search by landmark.");
+            },
+            { timeout: 10000 },
+          );
+        }}
+      >
+        Use current location
+      </button>
       <small>Photon · © OpenStreetMap contributors</small>
       <p role="status">{status}</p>
       {results.map((p, i) => {

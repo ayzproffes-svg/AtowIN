@@ -77,7 +77,14 @@ try {
         12,
       8000,
     );
-    if (path.startsWith("/admin") || path === "/onboarding")
+    if (path.startsWith("/admin"))
+      await driver.wait(
+        until.elementLocated(
+          By.xpath("//h1[contains(.,'Admin access required')]"),
+        ),
+        8000,
+      );
+    if (path === "/onboarding")
       await driver.wait(until.elementLocated(By.css(".placeholder h1")), 8000);
     const text = await driver.findElement(By.css("body")).getText();
     const heading = (await driver.findElements(By.css("h1")))[0];
@@ -119,5 +126,5 @@ const table = rows
   .join("\n");
 writeFileSync(
   join(process.cwd(), "docs", "SITE_MAP.md"),
-  `# AtowIN interface sitemap\n\nLive screen inventory captured against ${config.baseUrl} at ${new Date().toISOString()}. Screenshots are viewport captures from the deployed HTTPS app. Admin/customer/provider restricted views are captured in the signed-out state unless a role session is supplied. Swiggy screens remain hidden while its feature flag is off.\n\n| Screen ID | Route | Visible heading | Visible controls | Screenshot |\n|---|---|---|---|---|\n${table}\n\n## Notes\n\n- Screens marked with placeholder copy are route previews, not implemented workflows.\n- Google authentication requires a real test account; this automation does not attempt to automate the Google login form.\n- Razorpay sandbox checkout requires configuration. Screenshots do not verify payment.\n`,
+  `# AtowIN interface sitemap\n\nLive screen inventory captured against ${config.baseUrl} at ${new Date().toISOString()}. Screenshots are viewport captures from the deployed HTTPS app. Admin/customer/provider restricted views are captured in the signed-out state unless a role session is supplied. Swiggy screens remain hidden while its feature flag is off.\n\n| Screen ID | Route | Visible heading | Visible controls | Screenshot |\n|---|---|---|---|---|\n${table}\n\n## Notes\n\n- Screens marked with placeholder copy are route previews, not implemented workflows.\n- Google authentication requires a real test account; this automation does not attempt to automate the Google login form.\n- Service payments use AtowIN credits. Screenshots do not verify settlement.\n`,
 );
