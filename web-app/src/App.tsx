@@ -12,7 +12,8 @@ import {
   ShieldCheck,
   Menu,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { APP_CONFIG } from "../../packages/shared/src/index";
 import { SCREEN_DEFINITIONS } from "../../packages/shared/src/screens";
@@ -522,6 +523,41 @@ function AuthCallback() {
   }, [navigate]);
   return <Placeholder title={message} role="SECURE SIGN IN" />;
 }
+function ServiceDesk({ provider = false }: { provider?: boolean }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [service, setService] = useState<'tow' | 'fuel'>('tow');
+  const [pickupLat, setPickupLat] = useState('13.0827');
+  const [pickupLng, setPickupLng] = useState('80.2707');
+  const [dropLat, setDropLat] = useState('13.0604');
+  const [dropLng, setDropLng] = useState('80.2496');
+  const [fuelType, setFuelType] = useState<'petrol' | 'diesel'>('petrol');
+  const [litres, setLitres] = useState('5');
+  const [jobs, setJobs] = useState<Array<{id:string; service_type:string; created_at:string; fuel_type:string|null; litres:number|null; pickup:string}>>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  useEffect(() => { if (supabase) supabase.auth.getSession().then(({data})=>setSession(data.session)); }, []);
+  async function loadJobs() {
+    if (!supabase || !session) return;
+    setBusy(true); setNotice('');
+    const {data,error}=await supabase.rpc('open_service_requests');
+    if(error) setNotice(error.message); else setJobs((data ?? []) as typeof jobs);
+    setBusy(false);
+  }
+  useEffect(()=>{ if(provider && session) void loadJobs(); },[provider,session]);
+  async function createRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if(!supabase || !session) return;
+    setBusy(true); setNotice('');
+    const pickup=`SRID=4326;POINT(${Number(pickupLng)} ${Number(pickupLat)})`;
+    const dropoff=service==='tow'?`SRID=4326;POINT(${Number(dropLng)} ${Number(dropLat)})`:null;
+    const {data,error}=await supabase.from('service_requests').insert({customer_id:session.user.id,service_type:service,status:'requested',pickup,dropoff,fuel_type:service==='fuel'?fuelType:null,litres:service==='fuel'?Number(litres):null}).select('id').single();
+    if(error){setNotice(error.message);setBusy(false);return;}
+    const {error:transitionError}=await supabase.rpc('transition_request',{p_request_id:data.id,p_next:'searching',p_start_otp:null});
+    setNotice(transitionError?`Request ${data.id} was created, but dispatch could not start: ${transitionError.message}`:`Request sent. Reference: ${data.id}. An approved online provider can accept it.`);
+    setBusy(false);
+  }
+  async function accept(id:string){if(!supabase)return;setBusy(true);setNotice('');const {data,error}=await supabase.rpc('accept_request',{p_request_id:id});if(error)setNotice(error.message);else{setNotice(`Job accepted: ${id}`);await loadJobs();}setBusy(false);}
+  return <main className="app-shell"><header className="app-header"><Link to="/"><Brand/></Link><span className="eyebrow">{provider?'PROVIDER DISPATCH':'CUSTOMER REQUEST'}</span></header><section className="service-desk"><div className="eyebrow">ATOWIN / {provider?'AVAILABLE REQUESTS':'REQUEST ROADSIDE HELP'}</div><h1>{provider?'Open requests':'Get roadside help'}</h1>{!session?<><p>Sign in with Google to continue. Provider dispatch is limited to approved, online providers.</p><Link className="primary-cta" to="/login">Continue with Google <ArrowRight size={16}/></Link></>:provider?<><p>Requests are visible only to approved providers marked online for the matching service.</p><button className="primary-cta" disabled={busy} onClick={()=>void loadJobs()}>{busy?'Refreshing…':'Refresh requests'}</button><div className="job-list">{jobs.map(job=><article className="job-card" key={job.id}><b>{job.service_type==='tow'?'Tow request':'Fuel request'}</b><span>{job.fuel_type?`${job.fuel_type} · ${job.litres} L`:job.pickup}</span><small>{new Date(job.created_at).toLocaleString()}</small><button disabled={busy} onClick={()=>void accept(job.id)}>Accept request</button></article>)}{!jobs.length&&<p>No matching open requests right now.</p>}</div></>:<form className="request-form" onSubmit={createRequest}><label>Service<select value={service} onChange={e=>setService(e.target.value as 'tow'|'fuel')}><option value="tow">Tow</option>{ENABLE_FUEL_DELIVERY&&<option value="fuel">Fuel</option>}</select></label><div className="coordinate-grid"><label>Pickup latitude<input required type="number" step="any" min="-90" max="90" value={pickupLat} onChange={e=>setPickupLat(e.target.value)}/></label><label>Pickup longitude<input required type="number" step="any" min="-180" max="180" value={pickupLng} onChange={e=>setPickupLng(e.target.value)}/></label></div>{service==='tow'?<div className="coordinate-grid"><label>Drop-off latitude<input required type="number" step="any" min="-90" max="90" value={dropLat} onChange={e=>setDropLat(e.target.value)}/></label><label>Drop-off longitude<input required type="number" step="any" min="-180" max="180" value={dropLng} onChange={e=>setDropLng(e.target.value)}/></label></div>:<div className="coordinate-grid"><label>Fuel type<select value={fuelType} onChange={e=>setFuelType(e.target.value as 'petrol'|'diesel')}><option value="petrol">Petrol</option><option value="diesel">Diesel</option></select></label><label>Litres<input required type="number" min="1" max="100" step="0.5" value={litres} onChange={e=>setLitres(e.target.value)}/></label></div>}<p className="notice">Demo request: live zone pricing and map pin selection are not configured yet. No charge is taken.</p><button className="primary-cta" disabled={busy}>{busy?'Sending…':'Send request'} <ArrowRight size={16}/></button></form>}{notice&&<p role="status" className="notice">{notice}</p>}<Link className="text-link" to="/">Back to home</Link></section></main>;
+}
 function RouteView() {
   const loc = useLocation();
   const route =
@@ -543,6 +579,9 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
+      <Route path="/app/tow" element={<ServiceDesk />} />
+      <Route path="/app/fuel" element={<ServiceDesk />} />
+      <Route path="/provider/incoming" element={<ServiceDesk provider />} />
       {screens
         .filter(
           (s) =>
@@ -563,4 +602,3 @@ export default function App() {
     </Routes>
   );
 }
-
