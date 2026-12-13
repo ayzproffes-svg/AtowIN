@@ -509,13 +509,16 @@ function AuthCallback() {
       setMessage("Sign-in is not configured.");
       return;
     }
-    supabase.auth
-      .exchangeCodeForSession(window.location.href)
-      .then(({ error }) => {
-        if (error)
-          setMessage("Sign-in could not be completed. Please try again.");
-        else navigate("/onboarding", { replace: true });
-      });
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (!code) {
+      setMessage("Sign-in could not be completed. Please try again.");
+      return;
+    }
+    supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+      if (error)
+        setMessage("Sign-in could not be completed. Please try again.");
+      else navigate("/onboarding", { replace: true });
+    });
   }, [navigate]);
   return <Placeholder title={message} role="SECURE SIGN IN" />;
 }
@@ -560,3 +563,4 @@ export default function App() {
     </Routes>
   );
 }
+
