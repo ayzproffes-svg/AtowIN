@@ -948,6 +948,29 @@ function ProviderApplication() {
     </main>
   );
 }
+function AccountSwitch() {
+  const [active, setActive] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    void supabase?.auth
+      .getSession()
+      .then(({ data }) => setActive(Boolean(data.session)));
+  }, []);
+  if (!active) return null;
+  return (
+    <button
+      className="secondary-button"
+      onClick={async () => {
+        if (!supabase) return;
+        const { error } = await supabase.auth.signOut({ scope: "local" });
+        if (error) setFailed(true);
+        else window.location.replace("/login");
+      }}
+    >
+      {failed ? "Retry sign out" : "Sign out"}
+    </button>
+  );
+}
 function CustomerHome() {
   return (
     <main className="app-shell">
@@ -956,6 +979,7 @@ function CustomerHome() {
           <Brand />
         </Link>
         <span className="eyebrow">CUSTOMER DASHBOARD</span>
+        <AccountSwitch />
       </header>
       <section className="service-desk">
         <div className="eyebrow">ATOWIN / SERVICE DESK</div>
@@ -1047,6 +1071,7 @@ function ProviderHome() {
           <Brand />
         </Link>
         <span className="eyebrow">PROVIDER OPERATIONS</span>
+        <AccountSwitch />
       </header>
       <section className="service-desk">
         <div className="eyebrow">ATOWIN / PROVIDER HOME</div>
@@ -1418,6 +1443,8 @@ function ProviderApplications() {
     if (!error) await refresh();
     else setBusy(false);
   }
+  if (allowed === null)
+    return <main className="app-shell">Checking admin access…</main>;
   if (allowed === false)
     return (
       <main className="app-shell">
@@ -1570,6 +1597,8 @@ function AdminRequestMonitor() {
     const timer = window.setInterval(() => void refresh(), 15000);
     return () => window.clearInterval(timer);
   }, []);
+  if (allowed === null)
+    return <main className="app-shell">Checking admin access…</main>;
   if (allowed === false)
     return (
       <main className="app-shell">
@@ -1595,6 +1624,7 @@ function AdminRequestMonitor() {
           <Brand />
         </Link>
         <span className="eyebrow">ATOWIN / ADMIN CONSOLE</span>
+        <AccountSwitch />
         <button
           className="secondary-button"
           aria-label="Refresh all service requests"
@@ -1761,7 +1791,11 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
     setBusy(false);
   }
   useEffect(() => {
-    if (provider && session) void loadJobs();
+    if (provider && session) {
+      void loadJobs();
+      const timer = setInterval(() => void loadJobs(), 15000);
+      return () => clearInterval(timer);
+    }
   }, [provider, session]);
   async function createRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1800,8 +1834,8 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
   async function getPriceEstimate() {
     if (
       !supabase ||
-      !pickupLabel.trim() ||
-      (service === "tow" && !dropoffLabel.trim())
+      pickupLabel.trim().length < 3 ||
+      (service === "tow" && dropoffLabel.trim().length < 3)
     ) {
       setNotice("Enter pickup and drop-off landmarks before estimating.");
       return;
@@ -1905,124 +1939,131 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
             </div>
           </>
         ) : (
-          <form className="request-form" onSubmit={createRequest}>
-            <label>
-              Service
-              <select
-                value={service}
-                onChange={(e) => {
-                  setService(e.target.value as "tow" | "fuel");
-                  setQuote(null);
-                }}
-              >
-                <option value="tow">Tow</option>
-                {ENABLE_FUEL_DELIVERY && <option value="fuel">Fuel</option>}
-              </select>
-            </label>
-            <label>
-              Pickup landmark or address
-              <input
-                required
-                minLength={3}
-                maxLength={160}
-                placeholder="Near Phoenix Marketcity, Velachery, Chennai"
-                value={pickupLabel}
-                onChange={(e) => {
-                  setPickupLabel(e.target.value);
-                  setQuote(null);
-                }}
-              />
-            </label>
-            <MapPreview
-              label="Pickup"
-              latitude={pickupLat}
-              longitude={pickupLng}
-              onSelect={(lat, lon) => {
-                setPickupLat(String(lat));
-                setPickupLng(String(lon));
-                setQuote(null);
-              }}
-            />
-            {service === "tow" ? (
-              <>
-                <label>
-                  Drop-off landmark or address
-                  <input
-                    required
-                    minLength={3}
-                    maxLength={160}
-                    placeholder="Near Government General Hospital, Park Town, Chennai"
-                    value={dropoffLabel}
-                    onChange={(e) => {
-                      setDropoffLabel(e.target.value);
-                      setQuote(null);
-                    }}
-                  />
-                </label>
-                <MapPreview
-                  label="Drop-off"
-                  latitude={dropLat}
-                  longitude={dropLng}
-                  onSelect={(lat, lon) => {
-                    setDropLat(String(lat));
-                    setDropLng(String(lon));
+          <form onSubmit={createRequest}>
+            <fieldset
+              className="request-form"
+              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+              disabled={busy}
+            >
+              <label>
+                Service
+                <select
+                  value={service}
+                  onChange={(e) => {
+                    setService(e.target.value as "tow" | "fuel");
+                    setQuote(null);
+                  }}
+                >
+                  <option value="tow">Tow</option>
+                  {ENABLE_FUEL_DELIVERY && <option value="fuel">Fuel</option>}
+                </select>
+              </label>
+              <label>
+                Pickup landmark or address
+                <input
+                  required
+                  minLength={3}
+                  maxLength={160}
+                  placeholder="Near Phoenix Marketcity, Velachery, Chennai"
+                  value={pickupLabel}
+                  onChange={(e) => {
+                    setPickupLabel(e.target.value);
                     setQuote(null);
                   }}
                 />
-              </>
-            ) : (
-              <div className="coordinate-grid">
-                <label>
-                  Fuel type
-                  <select
-                    value={fuelType}
-                    onChange={(e) =>
-                      setFuelType(e.target.value as "petrol" | "diesel")
-                    }
-                  >
-                    <option value="petrol">Petrol</option>
-                    <option value="diesel">Diesel</option>
-                  </select>
-                </label>
-                <label>
-                  Litres
-                  <input
-                    required
-                    type="number"
-                    min="1"
-                    max="100"
-                    step="0.5"
-                    value={litres}
-                    onChange={(e) => setLitres(e.target.value)}
+              </label>
+              <MapPreview
+                label="Pickup"
+                latitude={pickupLat}
+                longitude={pickupLng}
+                onSelect={(lat, lon) => {
+                  setPickupLat(String(lat));
+                  setPickupLng(String(lon));
+                  setQuote(null);
+                }}
+              />
+              {service === "tow" ? (
+                <>
+                  <label>
+                    Drop-off landmark or address
+                    <input
+                      required
+                      minLength={3}
+                      maxLength={160}
+                      placeholder="Near Government General Hospital, Park Town, Chennai"
+                      value={dropoffLabel}
+                      onChange={(e) => {
+                        setDropoffLabel(e.target.value);
+                        setQuote(null);
+                      }}
+                    />
+                  </label>
+                  <MapPreview
+                    label="Drop-off"
+                    latitude={dropLat}
+                    longitude={dropLng}
+                    onSelect={(lat, lon) => {
+                      setDropLat(String(lat));
+                      setDropLng(String(lon));
+                      setQuote(null);
+                    }}
                   />
-                </label>
-              </div>
-            )}
-            <p className="notice">
-              {service === "tow"
-                ? "Tow demo rate: ₹20/km with no base fee. Confirm both pins. Distance is straight-line, and typing a label does not move a pin."
-                : "Fuel rates are not configured yet. The server must return a quote before you can send a request."}{" "}
-              No payment is taken when requesting service.
-            </p>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy}
-              onClick={() => void getPriceEstimate()}
-            >
-              {busy ? "Checking price…" : "Get price estimate"}
-            </button>
-            {quote && (
+                </>
+              ) : (
+                <div className="coordinate-grid">
+                  <label>
+                    Fuel type
+                    <select
+                      value={fuelType}
+                      onChange={(e) =>
+                        setFuelType(e.target.value as "petrol" | "diesel")
+                      }
+                    >
+                      <option value="petrol">Petrol</option>
+                      <option value="diesel">Diesel</option>
+                    </select>
+                  </label>
+                  <label>
+                    Litres
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      max="100"
+                      step="0.5"
+                      value={litres}
+                      onChange={(e) => setLitres(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
               <p className="notice">
-                Estimated total:{" "}
-                <strong>₹{quote.price_inr.toLocaleString("en-IN")}</strong>
-                {quote.distance_km ? ` · ${quote.distance_km} km` : ""}. Final
-                service request is priced again on the server.
+                {service === "tow"
+                  ? "Tow demo rate: ₹20/km with no base fee. Confirm both pins. Distance is straight-line, and typing a label does not move a pin."
+                  : "Fuel rates are not configured yet. The server must return a quote before you can send a request."}{" "}
+                No payment is taken when requesting service.
               </p>
-            )}
-            <button className="primary-cta" disabled={busy || !quote}>
-              {busy ? "Sending…" : "Send request"} <ArrowRight size={16} />
-            </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy}
+                onClick={() => void getPriceEstimate()}
+              >
+                {busy && !quote ? "Checking price…" : "Get price estimate"}
+              </button>
+              {quote && (
+                <p className="notice">
+                  Estimated total:{" "}
+                  <strong>₹{quote.price_inr.toLocaleString("en-IN")}</strong>
+                  {quote.distance_km ? ` · ${quote.distance_km} km` : ""}. Final
+                  service request is priced again on the server.
+                </p>
+              )}
+              <button className="primary-cta" disabled={busy || !quote}>
+                {busy && quote ? "Sending…" : "Send request"}{" "}
+                <ArrowRight size={16} />
+              </button>
+            </fieldset>
           </form>
         )}
         {notice && (

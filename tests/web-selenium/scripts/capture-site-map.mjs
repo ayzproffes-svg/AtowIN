@@ -6,6 +6,8 @@ import { config } from "../config/env.js";
 
 const routes = [
   ["landing", "/"],
+  ["privacy", "/privacy"],
+  ["terms", "/terms"],
   ["login", "/login"],
   ["signup", "/signup"],
   ["phone-verify", "/verify-phone"],
@@ -64,7 +66,7 @@ const driver = await new Builder()
   .forBrowser("chrome")
   .setChromeOptions(options)
   .build();
-driver.manage().setTimeouts({ pageLoad: 20000, script: 10000 });
+await driver.manage().setTimeouts({ pageLoad: 20000, script: 10000 });
 const rows = [];
 try {
   for (const [id, path] of routes) {
@@ -75,6 +77,8 @@ try {
         12,
       8000,
     );
+    if (path.startsWith("/admin") || path === "/onboarding")
+      await driver.wait(until.elementLocated(By.css(".placeholder h1")), 8000);
     const text = await driver.findElement(By.css("body")).getText();
     const heading = (await driver.findElements(By.css("h1")))[0];
     const title = heading ? await heading.getText() : "No page heading";
@@ -98,13 +102,22 @@ try {
 } finally {
   await driver.quit();
 }
+const escapeHTML = (value) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+writeFileSync(
+  join(process.cwd(), "docs", "SITE_MAP.html"),
+  `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>AtowIN · Route review</title><style>body{background:#faf7ef;color:#191919;font:16px system-ui;margin:4%}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:24px}article{background:white;padding:18px;border-top:4px solid #ff5224}img{width:100%}a{color:#91320a}small{font:14px monospace}</style><h1>AtowIN · 48 route captures</h1><p>Signed out · ${new Date().toISOString()} · Select a screenshot to enlarge. Protected routes show the access gate. A visible heading does not establish feature completion.</p><main>${rows.map((r) => `<article><small>${r.id}</small><h2>${escapeHTML(r.title)}</h2><a href="site-map/screenshots/${r.filename}"><img loading="lazy" alt="${r.id}" src="site-map/screenshots/${r.filename}"></a><a href="${config.baseUrl}${r.path}">${r.path}</a></article>`).join("")}</main>`,
+);
 const table = rows
   .map(
     (r) =>
-      `| ${r.id} | [${r.path}](${r.path}) | ${r.title.replaceAll("|", "/")} | ${r.controls.replaceAll("|", "/")} | ![${r.id}](site-map/screenshots/${r.filename}) |`,
+      `| ${r.id} | [${r.path}](${config.baseUrl}${r.path}) | ${r.title.replace(/\s+/g, " ").replaceAll("|", "/")} | ${r.controls.replace(/\s+/g, " ").replaceAll("|", "/")} | ![${r.id}](site-map/screenshots/${r.filename}) |`,
   )
   .join("\n");
 writeFileSync(
   join(process.cwd(), "docs", "SITE_MAP.md"),
-  `# AtowIN interface sitemap\n\nLive screen inventory captured against ${config.baseUrl} at ${new Date().toISOString()}. Screenshots are viewport captures from the deployed HTTPS app. Admin/customer/provider restricted views are captured in the signed-out state unless a role session is supplied. Swiggy screens remain hidden while its feature flag is off.\n\n| Screen ID | Route | Visible heading | Visible controls | Screenshot |\n|---|---|---|---|---|\n${table}\n\n## Notes\n\n- Screens marked with placeholder copy are route previews, not implemented workflows.\n- Google authentication requires a real test account; this automation does not attempt to automate the Google login form.\n- Payment buttons are demo simulations and do not process money.\n`,
+  `# AtowIN interface sitemap\n\nLive screen inventory captured against ${config.baseUrl} at ${new Date().toISOString()}. Screenshots are viewport captures from the deployed HTTPS app. Admin/customer/provider restricted views are captured in the signed-out state unless a role session is supplied. Swiggy screens remain hidden while its feature flag is off.\n\n| Screen ID | Route | Visible heading | Visible controls | Screenshot |\n|---|---|---|---|---|\n${table}\n\n## Notes\n\n- Screens marked with placeholder copy are route previews, not implemented workflows.\n- Google authentication requires a real test account; this automation does not attempt to automate the Google login form.\n- Razorpay sandbox checkout requires configuration. Screenshots do not verify payment.\n`,
 );

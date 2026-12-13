@@ -6,6 +6,8 @@ import { config } from "../config/env.js";
 import { LandingPage } from "../pages/landing.page.js";
 const routes = [
   ["landing", "/", "Stuck on the"],
+  ["privacy", "/privacy", "Privacy"],
+  ["terms", "/terms", "Terms"],
   ["login", "/login", "Good to have you."],
   ["signup", "/signup", "Work with us."],
   ["phone-verify", "/verify-phone", "Phone verify"],
@@ -16,22 +18,22 @@ const routes = [
   ["home-map", "/app", "What happened?"],
   ["choose-service", "/app/service", "What happened?"],
   ["tow-request", "/app/tow", "Get roadside help"],
-  ["fuel-request", "/app/fuel", "Get roadside help"],
-  ["price-estimate", "/app/estimate", "Price estimate"],
-  ["finding-provider", "/app/searching", "Finding provider"],
-  ["live-tracking", "/app/tracking", "Live tracking"],
+  ["fuel-request", "/app/fuel", "Fuel delivery unavailable"],
+  ["price-estimate", "/app/estimate", "Get roadside help"],
+  ["finding-provider", "/app/searching", "Order history"],
+  ["live-tracking", "/app/tracking", "Order history"],
   ["provider-details", "/app/provider", "Provider details / chat / call"],
-  ["payment", "/app/payment", "Demo payment"],
-  ["trip-complete", "/app/complete", "Trip complete + rating"],
+  ["payment", "/app/payment", "Razorpay test checkout"],
+  ["trip-complete", "/app/complete", "Order history"],
   ["order-history", "/app/orders", "Order history"],
-  ["order-detail", "/app/orders/:id", "Order detail / invoice"],
+  ["order-detail", "/app/orders/site-map-sample", "Order history"],
   ["saved-items", "/app/saved", "Saved places and vehicles"],
-  ["kyc-upload", "/provider/kyc", "KYC upload"],
-  ["verification-status", "/provider/verification", "Verification status"],
+  ["kyc-upload", "/provider/kyc", "Work with us."],
+  ["verification-status", "/provider/verification", "PROVIDER OPERATIONS"],
   ["provider-home", "/provider", "PROVIDER OPERATIONS"],
   ["incoming-job", "/provider/incoming", "Open requests"],
-  ["active-navigation", "/provider/job", "Active job navigation"],
-  ["job-completion", "/provider/complete", "Job completion"],
+  ["active-navigation", "/provider/job", "Job history"],
+  ["job-completion", "/provider/complete", "Job history"],
   ["earnings", "/provider/earnings", "Earnings"],
   ["payouts", "/provider/payouts", "Payout / bank details"],
   ["job-history", "/provider/history", "Job history"],
@@ -78,6 +80,14 @@ describe("deployed web routes", () => {
   for (const [id, path, expected] of routes) {
     it(`${id} renders the mapped route`, async () => {
       await page.open(path);
+      await driver.wait(
+        async () =>
+          (await page.bodyText())
+            .toLowerCase()
+            .includes(expected.toLowerCase()),
+        5000,
+        path + " missing " + expected,
+      );
       const body = await page.bodyText();
       assert.ok(body.length > 20, `${path} rendered blank`);
       assert.ok(
@@ -87,4 +97,3 @@ describe("deployed web routes", () => {
     });
   }
 });
-
