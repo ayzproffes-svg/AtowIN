@@ -20,6 +20,43 @@ import { SCREEN_DEFINITIONS } from "../../packages/shared/src/screens";
 const ENABLE_SWIGGY = import.meta.env.VITE_ENABLE_SWIGGY === "true";
 const ENABLE_FUEL_DELIVERY =
   import.meta.env.VITE_ENABLE_FUEL_DELIVERY !== "false";
+type InstallChoice = { outcome: "accepted" | "dismissed" };
+type InstallEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<InstallChoice>;
+};
+function InstallAppButton() {
+  const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const handler = (event: Event) => {
+      event.preventDefault();
+      setInstallEvent(event as InstallEvent);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+  if (!installEvent) return null;
+  return (
+    <button
+      className="install-button"
+      data-testid="install-app"
+      aria-label="Install AtowIN on this device"
+      onClick={async () => {
+        await installEvent.prompt();
+        const choice = await installEvent.userChoice;
+        setMessage(
+          choice.outcome === "accepted"
+            ? "AtowIN installed"
+            : "Install cancelled",
+        );
+        setInstallEvent(null);
+      }}
+    >
+      {message || "Install app"}
+    </button>
+  );
+}
 function Brand() {
   return (
     <span className="wordmark">
@@ -53,6 +90,7 @@ function Landing() {
         <Link className="nav-cta" to="/login" data-testid="nav-sign-in">
           Sign in <ArrowRight size={15} />
         </Link>
+        <InstallAppButton />
         <button
           type="button"
           className="icon-button mobile-menu"
@@ -523,40 +561,744 @@ function AuthCallback() {
   }, [navigate]);
   return <Placeholder title={message} role="SECURE SIGN IN" />;
 }
+function Onboarding() {
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const navigate = useNavigate();
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    client.auth.getSession().then(({ data }) => {
+      if (!data.session) navigate("/login", { replace: true });
+      else {
+        client
+          .from("profiles")
+          .select("phone")
+          .eq("id", data.session.user.id)
+          .maybeSingle()
+          .then(({ data: profile }) => {
+            if (profile?.phone) setPhone(profile.phone);
+          });
+      }
+    });
+  }, [navigate]);
+  async function savePhone(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const digits = phone.replace(/\D/g, "").replace(/^91/, "");
+    if (!/^\d{10}$/.test(digits)) {
+      setMessage("Enter a valid 10-digit Indian mobile number.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      navigate("/login", { replace: true });
+      return;
+    }
+    const { error } = await supabase
+      .from("profiles")
+      .update({ phone: `+91${digits}` })
+      .eq("id", session.user.id);
+    setBusy(false);
+    if (error) setMessage("We couldn’t save that number. Please try again.");
+    else navigate("/app", { replace: true });
+  }
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">ACCOUNT SETUP</span>
+      </header>
+      <section className="placeholder">
+        <div className="eyebrow">ATOWIN / YOUR ACCOUNT</div>
+        <h1>One last detail.</h1>
+        <p>
+          Save a mobile number so your service request can include a contact
+          number.
+        </p>
+        <form className="request-form" onSubmit={savePhone}>
+          <label htmlFor="onboarding-phone">Mobile number (India)</label>
+          <div className="phone-control">
+            <span aria-hidden="true">+91</span>
+            <input
+              id="onboarding-phone"
+              data-testid="onboarding-phone"
+              aria-label="10-digit mobile number"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              pattern="[0-9 ]{10,12}"
+              maxLength={12}
+              placeholder="98765 43210"
+              required
+              value={phone.replace(/^\+91/, "")}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </div>
+          <button
+            className="primary-cta"
+            disabled={busy}
+            data-testid="save-phone"
+          >
+            {busy ? "Saving…" : "Continue to AtowIN"}
+            <ArrowRight size={16} />
+          </button>
+        </form>
+        {message && (
+          <p role="alert" className="notice">
+            {message}
+          </p>
+        )}
+        <Link className="text-link" to="/">
+          Back to home
+        </Link>
+      </section>
+    </main>
+  );
+}
+function CustomerHome() {
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">CUSTOMER DASHBOARD</span>
+      </header>
+      <section className="service-desk">
+        <div className="eyebrow">ATOWIN / SERVICE DESK</div>
+        <h1>What happened?</h1>
+        <p>
+          Choose the help you need. Requests are sent to approved providers.
+        </p>
+        <div className="dashboard-links">
+          <Link className="primary-cta" to="/app/tow">
+            Request towing <ArrowRight size={16} />
+          </Link>
+          {ENABLE_FUEL_DELIVERY && (
+            <Link className="primary-cta" to="/app/fuel">
+              Request fuel delivery <ArrowRight size={16} />
+            </Link>
+          )}
+          <Link className="text-link" to="/app/orders">
+            View request history
+          </Link>
+        </div>
+      </section>
+    </main>
+  );
+}
+function ProviderHome() {
+  const [service, setService] = useState("Loading service profile…");
+  const [status, setStatus] = useState("Checking verification");
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    client.auth.getSession().then(async ({ data }) => {
+      if (!data.session) {
+        setService("Sign in required");
+        setStatus("Not signed in");
+        return;
+      }
+      const { data: profile, error } = await client
+        .from("provider_profiles")
+        .select("service_type,kyc_status,is_online")
+        .eq("user_id", data.session.user.id)
+        .maybeSingle();
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+      if (!profile) {
+        setService("No provider profile");
+        setStatus("Ask an admin to provision a provider profile");
+        return;
+      }
+      setService(
+        profile.service_type === "tow" ? "Towing service" : "Fuel delivery",
+      );
+      setStatus(
+        `${profile.kyc_status} · ${profile.is_online ? "online" : "offline"}`,
+      );
+    });
+  }, []);
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">PROVIDER OPERATIONS</span>
+      </header>
+      <section className="service-desk">
+        <div className="eyebrow">ATOWIN / PROVIDER HOME</div>
+        <h1>{service}</h1>
+        <p>
+          Verification and availability: <strong>{status}</strong>
+        </p>
+        {message && (
+          <p role="alert" className="notice">
+            {message}
+          </p>
+        )}
+        <Link className="primary-cta" to="/provider/incoming">
+          Open matching requests <ArrowRight size={16} />
+        </Link>
+        <Link className="text-link" to="/provider/history">
+          Past jobs
+        </Link>
+        <p className="notice">
+          Only admins can approve KYC. Online dispatch requires an approved
+          provider profile.
+        </p>
+      </section>
+    </main>
+  );
+}
+function PaymentDemo() {
+  const [state, setState] = useState("");
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">DEMO CHECKOUT</span>
+      </header>
+      <section className="service-desk">
+        <div className="eyebrow">ATOWIN / PAYMENT</div>
+        <h1>Demo payment</h1>
+        <p>
+          This free demonstration does not contact Razorpay or move money.
+          Configure Razorpay test credentials to exercise its sandbox; no live
+          key is included.
+        </p>
+        <p className="notice">
+          No charge will be taken. Prices are not configured yet, so this is
+          only a payment-flow preview.
+        </p>
+        <button
+          className="primary-cta"
+          data-testid="mock-payment-success"
+          onClick={() => {
+            localStorage.setItem("atowin-demo-payment", "success");
+            setState("Demo payment marked successful. No money moved.");
+          }}
+        >
+          Simulate successful payment
+        </button>
+        <button
+          className="secondary-button"
+          data-testid="mock-payment-failure"
+          onClick={() => {
+            localStorage.setItem("atowin-demo-payment", "failed");
+            setState("Demo payment marked failed. No money moved.");
+          }}
+        >
+          Simulate failed payment
+        </button>
+        {state && <p role="status">{state}</p>}
+        <Link className="text-link" to="/app">
+          Back to service desk
+        </Link>
+      </section>
+    </main>
+  );
+}
+type AdminRequest = {
+  id: string;
+  service_type: string;
+  status: string;
+  price: number | null;
+  created_at: string;
+  customer_id: string;
+  provider_id: string | null;
+  pickup: string;
+};
+function MapPreview({
+  latitude,
+  longitude,
+}: {
+  latitude: string;
+  longitude: string;
+}) {
+  const lat = Number(latitude),
+    lon = Number(longitude);
+  const valid =
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lon) <= 180;
+  const span = 0.025;
+  const src = valid
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${lon - span}%2C${lat - span}%2C${lon + span}%2C${lat + span}&layer=mapnik&marker=${lat}%2C${lon}`
+    : undefined;
+  return (
+    <div className="map-preview">
+      <div className="map-label">PICKUP MAP · OPENSTREETMAP</div>
+      {valid ? (
+        <iframe
+          title={`Map near latitude ${lat}, longitude ${lon}`}
+          src={src}
+          loading="lazy"
+          referrerPolicy="strict-origin"
+        />
+      ) : (
+        <p>Enter valid coordinates to see a map.</p>
+      )}
+      <div className="map-credit">
+        <span>Map data © OpenStreetMap contributors</span>
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Licence and attribution
+        </a>
+      </div>
+    </div>
+  );
+}
+function AdminConsole() {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [rows, setRows] = useState<AdminRequest[]>([]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function refresh() {
+    if (!supabase) return;
+    setBusy(true);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      setAllowed(false);
+      setBusy(false);
+      return;
+    }
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", session.user.id)
+      .maybeSingle();
+    if (profile?.role !== "admin") {
+      setAllowed(false);
+      setBusy(false);
+      return;
+    }
+    setAllowed(true);
+    const { data, error } = await supabase
+      .from("service_requests")
+      .select(
+        "id,service_type,status,price,created_at,customer_id,provider_id,pickup",
+      )
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) setMessage(error.message);
+    else {
+      setRows((data ?? []) as AdminRequest[]);
+      setMessage("");
+    }
+    setBusy(false);
+  }
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (allowed === false)
+    return (
+      <main className="app-shell">
+        <header className="app-header">
+          <Link to="/">
+            <Brand />
+          </Link>
+          <span className="eyebrow">ADMIN</span>
+        </header>
+        <section className="placeholder">
+          <h1>Admin access required.</h1>
+          <p>This console is limited to accounts with the admin role.</p>
+          <Link className="primary-cta" to="/">
+            Back to AtowIN
+          </Link>
+        </section>
+      </main>
+    );
+  return (
+    <main className="admin-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">ATOWIN / ADMIN CONSOLE</span>
+        <button
+          className="secondary-button"
+          aria-label="Refresh all service requests"
+          onClick={() => void refresh()}
+          disabled={busy}
+        >
+          {busy ? "Refreshing…" : "Refresh"}
+        </button>
+      </header>
+      <section className="admin-content">
+        <div className="admin-title">
+          <div>
+            <div className="eyebrow">LIVE OPERATIONS · AUTO-REFRESH 15 SEC</div>
+            <h1>Service monitor</h1>
+            <p>
+              Requests and dispatch status from the AtowIN development database.
+            </p>
+          </div>
+          <span className="live-indicator">LIVE</span>
+        </div>
+        <div className="metric-grid">
+          <article>
+            <span>All requests</span>
+            <b>{rows.length}</b>
+          </article>
+          <article>
+            <span>Searching</span>
+            <b>{rows.filter((r) => r.status === "searching").length}</b>
+          </article>
+          <article>
+            <span>Assigned</span>
+            <b>{rows.filter((r) => r.provider_id !== null).length}</b>
+          </article>
+          <article>
+            <span>Completed</span>
+            <b>{rows.filter((r) => r.status === "completed").length}</b>
+          </article>
+        </div>
+        {message && (
+          <p role="alert" className="notice">
+            {message}
+          </p>
+        )}
+        <section className="admin-panel">
+          <div className="panel-head">
+            <h2>Service requests</h2>
+            <span>{rows.length} latest</span>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>Service</th>
+                  <th>Status</th>
+                  <th>Pickup coordinates</th>
+                  <th>Price</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <code>{r.id.slice(0, 8)}</code>
+                      <small>
+                        {r.customer_id.slice(0, 8)} ·{" "}
+                        {r.provider_id?.slice(0, 8) ?? "unassigned"}
+                      </small>
+                    </td>
+                    <td>
+                      {r.service_type === "tow" ? "Towing" : "Fuel delivery"}
+                    </td>
+                    <td>
+                      <span className={`status-pill status-${r.status}`}>
+                        {r.status.replaceAll("_", " ")}
+                      </span>
+                    </td>
+                    <td>{r.pickup}</td>
+                    <td>{r.price === null ? "Not priced" : `₹${r.price}`}</td>
+                    <td>{new Date(r.created_at).toLocaleString("en-IN")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!rows.length && !busy && (
+              <p className="empty-table">No requests have been submitted.</p>
+            )}
+          </div>
+        </section>
+        <Link className="text-link" to="/">
+          Return to app
+        </Link>
+      </section>
+    </main>
+  );
+}
 function ServiceDesk({ provider = false }: { provider?: boolean }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [service, setService] = useState<'tow' | 'fuel'>('tow');
-  const [pickupLat, setPickupLat] = useState('13.0827');
-  const [pickupLng, setPickupLng] = useState('80.2707');
-  const [dropLat, setDropLat] = useState('13.0604');
-  const [dropLng, setDropLng] = useState('80.2496');
-  const [fuelType, setFuelType] = useState<'petrol' | 'diesel'>('petrol');
-  const [litres, setLitres] = useState('5');
-  const [jobs, setJobs] = useState<Array<{id:string; service_type:string; created_at:string; fuel_type:string|null; litres:number|null; pickup:string}>>([]);
+  const [service, setService] = useState<"tow" | "fuel">("tow");
+  const [pickupLat, setPickupLat] = useState("13.0827");
+  const [pickupLng, setPickupLng] = useState("80.2707");
+  const [dropLat, setDropLat] = useState("13.0604");
+  const [dropLng, setDropLng] = useState("80.2496");
+  const [fuelType, setFuelType] = useState<"petrol" | "diesel">("petrol");
+  const [litres, setLitres] = useState("5");
+  const [jobs, setJobs] = useState<
+    Array<{
+      id: string;
+      service_type: string;
+      created_at: string;
+      fuel_type: string | null;
+      litres: number | null;
+      pickup: string;
+    }>
+  >([]);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  useEffect(() => { if (supabase) supabase.auth.getSession().then(({data})=>setSession(data.session)); }, []);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (supabase)
+      supabase.auth.getSession().then(({ data }) => setSession(data.session));
+  }, []);
   async function loadJobs() {
     if (!supabase || !session) return;
-    setBusy(true); setNotice('');
-    const {data,error}=await supabase.rpc('open_service_requests');
-    if(error) setNotice(error.message); else setJobs((data ?? []) as typeof jobs);
+    setBusy(true);
+    setNotice("");
+    const { data, error } = await supabase.rpc("open_service_requests");
+    if (error) setNotice(error.message);
+    else setJobs((data ?? []) as typeof jobs);
     setBusy(false);
   }
-  useEffect(()=>{ if(provider && session) void loadJobs(); },[provider,session]);
+  useEffect(() => {
+    if (provider && session) void loadJobs();
+  }, [provider, session]);
   async function createRequest(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if(!supabase || !session) return;
-    setBusy(true); setNotice('');
-    const pickup=`SRID=4326;POINT(${Number(pickupLng)} ${Number(pickupLat)})`;
-    const dropoff=service==='tow'?`SRID=4326;POINT(${Number(dropLng)} ${Number(dropLat)})`:null;
-    const {data,error}=await supabase.from('service_requests').insert({customer_id:session.user.id,service_type:service,status:'requested',pickup,dropoff,fuel_type:service==='fuel'?fuelType:null,litres:service==='fuel'?Number(litres):null}).select('id').single();
-    if(error){setNotice(error.message);setBusy(false);return;}
-    const {error:transitionError}=await supabase.rpc('transition_request',{p_request_id:data.id,p_next:'searching',p_start_otp:null});
-    setNotice(transitionError?`Request ${data.id} was created, but dispatch could not start: ${transitionError.message}`:`Request sent. Reference: ${data.id}. An approved online provider can accept it.`);
+    event.preventDefault();
+    if (!supabase || !session) return;
+    setBusy(true);
+    setNotice("");
+    const pickup = `SRID=4326;POINT(${Number(pickupLng)} ${Number(pickupLat)})`;
+    const dropoff =
+      service === "tow"
+        ? `SRID=4326;POINT(${Number(dropLng)} ${Number(dropLat)})`
+        : null;
+    const { data, error } = await supabase
+      .from("service_requests")
+      .insert({
+        customer_id: session.user.id,
+        service_type: service,
+        status: "requested",
+        pickup,
+        dropoff,
+        fuel_type: service === "fuel" ? fuelType : null,
+        litres: service === "fuel" ? Number(litres) : null,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      setNotice(error.message);
+      setBusy(false);
+      return;
+    }
+    const { error: transitionError } = await supabase.rpc(
+      "transition_request",
+      { p_request_id: data.id, p_next: "searching", p_start_otp: null },
+    );
+    setNotice(
+      transitionError
+        ? `Request ${data.id} was created, but dispatch could not start: ${transitionError.message}`
+        : `Request sent. Reference: ${data.id}. An approved online provider can accept it.`,
+    );
     setBusy(false);
   }
-  async function accept(id:string){if(!supabase)return;setBusy(true);setNotice('');const {data,error}=await supabase.rpc('accept_request',{p_request_id:id});if(error)setNotice(error.message);else{setNotice(`Job accepted: ${id}`);await loadJobs();}setBusy(false);}
-  return <main className="app-shell"><header className="app-header"><Link to="/"><Brand/></Link><span className="eyebrow">{provider?'PROVIDER DISPATCH':'CUSTOMER REQUEST'}</span></header><section className="service-desk"><div className="eyebrow">ATOWIN / {provider?'AVAILABLE REQUESTS':'REQUEST ROADSIDE HELP'}</div><h1>{provider?'Open requests':'Get roadside help'}</h1>{!session?<><p>Sign in with Google to continue. Provider dispatch is limited to approved, online providers.</p><Link className="primary-cta" to="/login">Continue with Google <ArrowRight size={16}/></Link></>:provider?<><p>Requests are visible only to approved providers marked online for the matching service.</p><button className="primary-cta" disabled={busy} onClick={()=>void loadJobs()}>{busy?'Refreshing…':'Refresh requests'}</button><div className="job-list">{jobs.map(job=><article className="job-card" key={job.id}><b>{job.service_type==='tow'?'Tow request':'Fuel request'}</b><span>{job.fuel_type?`${job.fuel_type} · ${job.litres} L`:job.pickup}</span><small>{new Date(job.created_at).toLocaleString()}</small><button disabled={busy} onClick={()=>void accept(job.id)}>Accept request</button></article>)}{!jobs.length&&<p>No matching open requests right now.</p>}</div></>:<form className="request-form" onSubmit={createRequest}><label>Service<select value={service} onChange={e=>setService(e.target.value as 'tow'|'fuel')}><option value="tow">Tow</option>{ENABLE_FUEL_DELIVERY&&<option value="fuel">Fuel</option>}</select></label><div className="coordinate-grid"><label>Pickup latitude<input required type="number" step="any" min="-90" max="90" value={pickupLat} onChange={e=>setPickupLat(e.target.value)}/></label><label>Pickup longitude<input required type="number" step="any" min="-180" max="180" value={pickupLng} onChange={e=>setPickupLng(e.target.value)}/></label></div>{service==='tow'?<div className="coordinate-grid"><label>Drop-off latitude<input required type="number" step="any" min="-90" max="90" value={dropLat} onChange={e=>setDropLat(e.target.value)}/></label><label>Drop-off longitude<input required type="number" step="any" min="-180" max="180" value={dropLng} onChange={e=>setDropLng(e.target.value)}/></label></div>:<div className="coordinate-grid"><label>Fuel type<select value={fuelType} onChange={e=>setFuelType(e.target.value as 'petrol'|'diesel')}><option value="petrol">Petrol</option><option value="diesel">Diesel</option></select></label><label>Litres<input required type="number" min="1" max="100" step="0.5" value={litres} onChange={e=>setLitres(e.target.value)}/></label></div>}<p className="notice">Demo request: live zone pricing and map pin selection are not configured yet. No charge is taken.</p><button className="primary-cta" disabled={busy}>{busy?'Sending…':'Send request'} <ArrowRight size={16}/></button></form>}{notice&&<p role="status" className="notice">{notice}</p>}<Link className="text-link" to="/">Back to home</Link></section></main>;
+  async function accept(id: string) {
+    if (!supabase) return;
+    setBusy(true);
+    setNotice("");
+    const { data, error } = await supabase.rpc("accept_request", {
+      p_request_id: id,
+    });
+    if (error) setNotice(error.message);
+    else {
+      setNotice(`Job accepted: ${id}`);
+      await loadJobs();
+    }
+    setBusy(false);
+  }
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">
+          {provider ? "PROVIDER DISPATCH" : "CUSTOMER REQUEST"}
+        </span>
+      </header>
+      <section className="service-desk">
+        <div className="eyebrow">
+          ATOWIN / {provider ? "AVAILABLE REQUESTS" : "REQUEST ROADSIDE HELP"}
+        </div>
+        <h1>{provider ? "Open requests" : "Get roadside help"}</h1>
+        {!session ? (
+          <>
+            <p>
+              Sign in with Google to continue. Provider dispatch is limited to
+              approved, online providers.
+            </p>
+            <Link className="primary-cta" to="/login">
+              Continue with Google <ArrowRight size={16} />
+            </Link>
+          </>
+        ) : provider ? (
+          <>
+            <p>
+              Requests are visible only to approved providers marked online for
+              the matching service.
+            </p>
+            <button
+              className="primary-cta"
+              disabled={busy}
+              onClick={() => void loadJobs()}
+            >
+              {busy ? "Refreshing…" : "Refresh requests"}
+            </button>
+            <div className="job-list">
+              {jobs.map((job) => (
+                <article className="job-card" key={job.id}>
+                  <b>
+                    {job.service_type === "tow"
+                      ? "Tow request"
+                      : "Fuel request"}
+                  </b>
+                  <span>
+                    {job.fuel_type
+                      ? `${job.fuel_type} · ${job.litres} L`
+                      : job.pickup}
+                  </span>
+                  <small>{new Date(job.created_at).toLocaleString()}</small>
+                  <button disabled={busy} onClick={() => void accept(job.id)}>
+                    Accept request
+                  </button>
+                </article>
+              ))}
+              {!jobs.length && <p>No matching open requests right now.</p>}
+            </div>
+          </>
+        ) : (
+          <form className="request-form" onSubmit={createRequest}>
+            <label>
+              Service
+              <select
+                value={service}
+                onChange={(e) => setService(e.target.value as "tow" | "fuel")}
+              >
+                <option value="tow">Tow</option>
+                {ENABLE_FUEL_DELIVERY && <option value="fuel">Fuel</option>}
+              </select>
+            </label>
+            <div className="coordinate-grid">
+              <label>
+                Pickup latitude
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  min="-90"
+                  max="90"
+                  value={pickupLat}
+                  onChange={(e) => setPickupLat(e.target.value)}
+                />
+              </label>
+              <label>
+                Pickup longitude
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  min="-180"
+                  max="180"
+                  value={pickupLng}
+                  onChange={(e) => setPickupLng(e.target.value)}
+                />
+              </label>
+            </div>
+            <MapPreview latitude={pickupLat} longitude={pickupLng} />
+            {service === "tow" ? (
+              <div className="coordinate-grid">
+                <label>
+                  Drop-off latitude
+                  <input
+                    required
+                    type="number"
+                    step="any"
+                    min="-90"
+                    max="90"
+                    value={dropLat}
+                    onChange={(e) => setDropLat(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Drop-off longitude
+                  <input
+                    required
+                    type="number"
+                    step="any"
+                    min="-180"
+                    max="180"
+                    value={dropLng}
+                    onChange={(e) => setDropLng(e.target.value)}
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="coordinate-grid">
+                <label>
+                  Fuel type
+                  <select
+                    value={fuelType}
+                    onChange={(e) =>
+                      setFuelType(e.target.value as "petrol" | "diesel")
+                    }
+                  >
+                    <option value="petrol">Petrol</option>
+                    <option value="diesel">Diesel</option>
+                  </select>
+                </label>
+                <label>
+                  Litres
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="0.5"
+                    value={litres}
+                    onChange={(e) => setLitres(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+            <p className="notice">
+              Demo request: live zone pricing and map pin selection are not
+              configured yet. No charge is taken.
+            </p>
+            <button className="primary-cta" disabled={busy}>
+              {busy ? "Sending…" : "Send request"} <ArrowRight size={16} />
+            </button>
+          </form>
+        )}
+        {notice && (
+          <p role="status" className="notice">
+            {notice}
+          </p>
+        )}
+        <Link className="text-link" to="/">
+          Back to home
+        </Link>
+      </section>
+    </main>
+  );
 }
 function RouteView() {
   const loc = useLocation();
@@ -571,6 +1313,20 @@ function RouteView() {
     (route.id === "fuel-request" && !ENABLE_FUEL_DELIVERY)
   )
     return <Placeholder title="We can’t find that page" role="404 / ERROR" />;
+  if (route.id === "onboarding") return <Onboarding />;
+  if (route.id === "home-map" || route.id === "choose-service")
+    return <CustomerHome />;
+  if (route.id === "provider-home") return <ProviderHome />;
+  if (route.id === "payment") return <PaymentDemo />;
+  if (
+    route.id === "admin-dashboard" ||
+    route.id === "provider-approvals" ||
+    route.id === "admin-live-map" ||
+    route.id === "pricing-zones" ||
+    route.id === "user-management" ||
+    route.id === "disputes"
+  )
+    return <AdminConsole />;
   return <Placeholder title={route.name} role={route.role} />;
 }
 export default function App() {
@@ -582,6 +1338,8 @@ export default function App() {
       <Route path="/app/tow" element={<ServiceDesk />} />
       <Route path="/app/fuel" element={<ServiceDesk />} />
       <Route path="/provider/incoming" element={<ServiceDesk provider />} />
+      <Route path="/app" element={<CustomerHome />} />
+      <Route path="/admin/*" element={<AdminConsole />} />
       {screens
         .filter(
           (s) =>
