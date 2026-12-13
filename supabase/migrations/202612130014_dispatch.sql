@@ -58,7 +58,7 @@ grant execute on function public.report_position(float8,float8) to authenticated
 -- Only the assigned customer or an admin can read a current provider position.
 alter policy "provider location own or active customer or admin" on public.provider_locations using (provider_id=auth.uid() or public.is_admin());
 alter policy "providers read approved directory" on public.provider_profiles using (user_id=auth.uid() or public.is_admin());
-create function public.job_contact(j uuid) returns jsonb language sql stable security definer set search_path='' as $
+create function public.job_contact(j uuid) returns jsonb language sql stable security definer set search_path='' as $$
  select jsonb_build_object('name',p.full_name,'phone',p.phone,'registration',v.vehicle_info->>'registration',
  'lat',extensions.st_y(l.location::extensions.geometry),'lon',extensions.st_x(l.location::extensions.geometry),'updated',l.updated_at,
  'pickup_lat',extensions.st_y(r.pickup::extensions.geometry),'pickup_lon',extensions.st_x(r.pickup::extensions.geometry),
@@ -66,7 +66,7 @@ create function public.job_contact(j uuid) returns jsonb language sql stable sec
  from public.service_requests r join public.profiles p on p.id=case when r.provider_id=auth.uid() then r.customer_id else r.provider_id end
  join public.provider_profiles v on v.user_id=r.provider_id left join public.provider_locations l on l.provider_id=r.provider_id and l.updated_at>now()-interval '2 minutes'
  where r.id=j and r.status in ('accepted','arriving','in_progress') and (auth.uid() in (r.customer_id,r.provider_id) or public.is_admin())
-$;
+$$;
 revoke all on function public.job_contact(uuid) from public,anon;
 grant execute on function public.job_contact(uuid) to authenticated;
 create extension if not exists pg_cron;

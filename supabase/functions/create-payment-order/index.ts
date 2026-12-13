@@ -2,7 +2,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, apikey, content-type, x-client-info",
 };
 
 Deno.serve(async (req) => {
@@ -75,6 +76,29 @@ Deno.serve(async (req) => {
         { error: "invalid request amount" },
         { status: 422, headers: cors },
       );
+    const { data: prior, error: lookupError } = await admin
+      .from("payments")
+      .select("status,razorpay_order_id,amount")
+      .eq("request_id", request.id)
+      .maybeSingle();
+    if (lookupError || prior?.status === "paid")
+      return Response.json(
+        { error: "Payment unavailable or already paid" },
+        { status: 409, headers: cors },
+      );
+    if (
+      prior?.razorpay_order_id &&
+      Number(prior.amount) === Number(request.price)
+    )
+      return Response.json(
+        {
+          key_id: keyId,
+          order_id: prior.razorpay_order_id,
+          amount,
+          currency: "INR",
+        },
+        { headers: cors },
+      );
     const response = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST",
       headers: {
@@ -94,18 +118,15 @@ Deno.serve(async (req) => {
         { error: "Razorpay test order creation failed" },
         { status: 502, headers: cors },
       );
-    const { error: saveError } = await admin.from("payments").upsert(
-      {
-        request_id: request.id,
-        customer_id: user.id,
-        amount: request.price,
-        provider: "razorpay",
-        razorpay_order_id: order.id,
-        status: "created",
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "request_id" },
-    );
+    const { error: saveError } = await admin.from("payments").insert({
+      request_id: request.id,
+      customer_id: user.id,
+      amount: request.price,
+      provider: "razorpay",
+      razorpay_order_id: order.id,
+      status: "created",
+      updated_at: new Date().toISOString(),
+    });
     if (saveError)
       return Response.json(
         { error: "could not save payment order" },

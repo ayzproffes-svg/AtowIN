@@ -2,7 +2,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, apikey, content-type, x-client-info",
 };
 
 async function hmacHex(secret: string, message: string) {
@@ -140,7 +141,10 @@ Deno.serve(async (req) => {
         status: "paid",
         updated_at: new Date().toISOString(),
       })
-      .eq("id", payment.id);
+      .eq("id", payment.id)
+      .eq("razorpay_order_id", razorpay_order_id)
+      .select("id")
+      .single();
     if (error)
       return Response.json(
         { error: "payment verified but status update failed" },
