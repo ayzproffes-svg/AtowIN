@@ -15,6 +15,11 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import {
+  normalizeIndianMobileNumber,
+  validCoordinate,
+  validProviderDocument,
+} from "./validation";
 import { APP_CONFIG } from "../../packages/shared/src/index";
 import { SCREEN_DEFINITIONS } from "../../packages/shared/src/screens";
 const ENABLE_SWIGGY = import.meta.env.VITE_ENABLE_SWIGGY === "true";
@@ -585,9 +590,12 @@ function Onboarding() {
   }, [navigate]);
   async function savePhone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
-    const digits = phone.replace(/\D/g, "").replace(/^91/, "");
-    if (!/^\d{10}$/.test(digits)) {
+    if (!supabase) {
+      setMessage("Sign-in service is unavailable. Please try again later.");
+      return;
+    }
+    const normalizedPhone = normalizeIndianMobileNumber(phone);
+    if (!normalizedPhone) {
       setMessage("Enter a valid 10-digit Indian mobile number.");
       return;
     }
@@ -602,7 +610,7 @@ function Onboarding() {
     }
     const { error } = await supabase
       .from("profiles")
-      .update({ phone: `+91${digits}` })
+      .update({ phone: normalizedPhone })
       .eq("id", session.user.id);
     setBusy(false);
     if (error) setMessage("We couldn’t save that number. Please try again.");
@@ -634,8 +642,8 @@ function Onboarding() {
               type="tel"
               inputMode="numeric"
               autoComplete="tel-national"
-              pattern="[0-9 ]{10,12}"
-              maxLength={12}
+              pattern="(?:\+?91[ -]?)?[6-9][0-9 -]{9}"
+              maxLength={16}
               placeholder="98765 43210"
               required
               value={phone.replace(/^\+91/, "")}
@@ -656,9 +664,154 @@ function Onboarding() {
             {message}
           </p>
         )}
+        <Link className="text-link" to="/signup">
+          Want to provide roadside help? Apply as a provider.
+        </Link>
         <Link className="text-link" to="/">
           Back to home
         </Link>
+      </section>
+    </main>
+  );
+}
+function ProviderApplication() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [service, setService] = useState<"tow" | "fuel">("tow");
+  const [vehicle, setVehicle] = useState("");
+  const [registration, setRegistration] = useState("");
+  const [document, setDocument] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const navigate = useNavigate();
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    client.auth.getSession().then(({ data }) => setSession(data.session));
+  }, []);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !session) {
+      setMessage(
+        "Sign in with Google, add your phone number, then apply here.",
+      );
+      return;
+    }
+    if (!document) {
+      setMessage("Upload one vehicle or business verification document.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const extension = document.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!validProviderDocument(document)) {
+      setBusy(false);
+      setMessage("Choose a non-empty PDF, PNG or JPEG document up to 10 MB.");
+      return;
+    }
+    const path = `${session.user.id}/application-${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from("kyc-documents")
+      .upload(path, document, { contentType: document.type, upsert: false });
+    if (uploadError) {
+      setBusy(false);
+      setMessage(`Document upload failed: ${uploadError.message}`);
+      return;
+    }
+    const { error } = await supabase.rpc("apply_for_provider", {
+      p_service_type: service,
+      p_vehicle_info: {
+        vehicle,
+        registration,
+        document_path: path,
+      },
+    });
+    setBusy(false);
+    if (error) {
+      await supabase.storage.from("kyc-documents").remove([path]);
+      setMessage(error.message);
+    } else navigate("/provider", { replace: true });
+  }
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">PROVIDER APPLICATION</span>
+      </header>
+      <section className="service-desk">
+        <div className="eyebrow">ATOWIN / JOIN THE NETWORK</div>
+        <h1>Work with us.</h1>
+        <p>
+          Apply to receive matching roadside requests. An admin reviews your
+          submitted document before you can go online.
+        </p>
+        {!session ? (
+          <>
+            <p>
+              Sign in first, save your Indian mobile number, then return here to
+              complete this application.
+            </p>
+            <Link className="primary-cta" to="/login">
+              Continue with Google <ArrowRight size={16} />
+            </Link>
+          </>
+        ) : (
+          <form className="provider-application" onSubmit={submit}>
+            <label>
+              Service type
+              <select
+                value={service}
+                onChange={(event) =>
+                  setService(event.target.value as "tow" | "fuel")
+                }
+              >
+                <option value="tow">Towing service</option>
+                {ENABLE_FUEL_DELIVERY && (
+                  <option value="fuel">Fuel delivery</option>
+                )}
+              </select>
+            </label>
+            <label>
+              Vehicle or service vehicle
+              <input
+                required
+                value={vehicle}
+                onChange={(event) => setVehicle(event.target.value)}
+                placeholder="e.g. Flatbed tow truck"
+              />
+            </label>
+            <label>
+              Vehicle registration
+              <input
+                required
+                value={registration}
+                onChange={(event) => setRegistration(event.target.value)}
+                placeholder="e.g. TN 00 AB 1234"
+              />
+            </label>
+            <label>
+              Verification document (PDF, PNG or JPEG; max 10 MB)
+              <input
+                required
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                onChange={(event) =>
+                  setDocument(event.target.files?.[0] ?? null)
+                }
+              />
+            </label>
+            <button className="primary-cta" disabled={busy}>
+              {busy ? "Submitting…" : "Submit provider application"}{" "}
+              <ArrowRight size={16} />
+            </button>
+          </form>
+        )}
+        {message && (
+          <p role="alert" className="notice">
+            {message}
+          </p>
+        )}
       </section>
     </main>
   );
@@ -699,6 +852,10 @@ function ProviderHome() {
   const [service, setService] = useState("Loading service profile…");
   const [status, setStatus] = useState("Checking verification");
   const [message, setMessage] = useState("");
+  const [profileExists, setProfileExists] = useState(true);
+  const [kyc, setKyc] = useState("");
+  const [online, setOnline] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     const client = supabase;
     if (!client) return;
@@ -718,10 +875,14 @@ function ProviderHome() {
         return;
       }
       if (!profile) {
+        setProfileExists(false);
         setService("No provider profile");
-        setStatus("Ask an admin to provision a provider profile");
+        setStatus("Application not submitted");
         return;
       }
+      setProfileExists(true);
+      setKyc(profile.kyc_status);
+      setOnline(profile.is_online);
       setService(
         profile.service_type === "tow" ? "Towing service" : "Fuel delivery",
       );
@@ -730,6 +891,20 @@ function ProviderHome() {
       );
     });
   }, []);
+  async function toggleAvailability() {
+    if (!supabase) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("set_provider_online", {
+      p_online: !online,
+    });
+    setBusy(false);
+    if (error) setMessage(error.message);
+    else {
+      setOnline(Boolean(data));
+      setStatus(`${kyc} · ${data ? "online" : "offline"}`);
+      setMessage("");
+    }
+  }
   return (
     <main className="app-shell">
       <header className="app-header">
@@ -749,9 +924,36 @@ function ProviderHome() {
             {message}
           </p>
         )}
-        <Link className="primary-cta" to="/provider/incoming">
-          Open matching requests <ArrowRight size={16} />
-        </Link>
+        {!profileExists && (
+          <Link className="primary-cta" to="/signup">
+            Apply to become a provider <ArrowRight size={16} />
+          </Link>
+        )}
+        {profileExists && kyc === "submitted" && (
+          <p className="notice">
+            Your provider application is waiting for admin review.
+          </p>
+        )}
+        {profileExists && kyc === "rejected" && (
+          <p className="notice">
+            Your application was declined. Contact support before submitting
+            again.
+          </p>
+        )}
+        {profileExists && kyc === "approved" && (
+          <button
+            className="secondary-button"
+            disabled={busy}
+            onClick={() => void toggleAvailability()}
+          >
+            {busy ? "Updating…" : online ? "Go offline" : "Go online"}
+          </button>
+        )}
+        {profileExists && kyc === "approved" && online && (
+          <Link className="primary-cta" to="/provider/incoming">
+            Open matching requests <ArrowRight size={16} />
+          </Link>
+        )}
         <Link className="text-link" to="/provider/history">
           Past jobs
         </Link>
@@ -832,11 +1034,7 @@ function MapPreview({
 }) {
   const lat = Number(latitude),
     lon = Number(longitude);
-  const valid =
-    Number.isFinite(lat) &&
-    Number.isFinite(lon) &&
-    Math.abs(lat) <= 90 &&
-    Math.abs(lon) <= 180;
+  const valid = validCoordinate(latitude, longitude);
   const span = 0.025;
   const src = valid
     ? `https://www.openstreetmap.org/export/embed.html?bbox=${lon - span}%2C${lat - span}%2C${lon + span}%2C${lat + span}&layer=mapnik&marker=${lat}%2C${lon}`
@@ -856,6 +1054,15 @@ function MapPreview({
       )}
       <div className="map-credit">
         <span>Map data © OpenStreetMap contributors</span>
+        {valid && (
+          <a
+            href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=15/${lat}/${lon}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open map
+          </a>
+        )}
         <a
           href="https://www.openstreetmap.org/copyright"
           target="_blank"
@@ -867,7 +1074,215 @@ function MapPreview({
     </div>
   );
 }
+type ProviderApplicationRow = {
+  user_id: string;
+  service_type: "tow" | "fuel";
+  kyc_status: string;
+  vehicle_info: Record<string, unknown>;
+  created_at: string;
+  full_name: string | null;
+  phone: string | null;
+  document_url: string | null;
+};
+function ProviderApplications() {
+  const [rows, setRows] = useState<ProviderApplicationRow[]>([]);
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function refresh() {
+    const client = supabase;
+    if (!client) {
+      setAllowed(false);
+      setMessage("Database is not configured.");
+      return;
+    }
+    setBusy(true);
+    const { data: auth } = await client.auth.getSession();
+    const id = auth.session?.user.id;
+    if (!id) {
+      setAllowed(false);
+      setBusy(false);
+      return;
+    }
+    const { data: admin } = await client
+      .from("profiles")
+      .select("role")
+      .eq("id", id)
+      .maybeSingle();
+    if (admin?.role !== "admin") {
+      setAllowed(false);
+      setBusy(false);
+      return;
+    }
+    setAllowed(true);
+    const { data: applications, error } = await client
+      .from("provider_profiles")
+      .select("user_id,service_type,kyc_status,vehicle_info,created_at")
+      .eq("kyc_status", "submitted")
+      .order("created_at", { ascending: true });
+    if (error) {
+      setMessage(error.message);
+      setBusy(false);
+      return;
+    }
+    const ids = (applications ?? []).map((application) => application.user_id);
+    const { data: profiles, error: profileError } = ids.length
+      ? await client.from("profiles").select("id,full_name,phone").in("id", ids)
+      : { data: [], error: null };
+    if (profileError) setMessage(profileError.message);
+    const profileMap = new Map(
+      (profiles ?? []).map((profile) => [profile.id, profile]),
+    );
+    const hydrated = await Promise.all(
+      (applications ?? []).map(async (application) => {
+        const info = application.vehicle_info as Record<string, unknown>;
+        const documentPath =
+          typeof info.document_path === "string" ? info.document_path : "";
+        const { data: signed } = documentPath
+          ? await client.storage
+              .from("kyc-documents")
+              .createSignedUrl(documentPath, 300)
+          : { data: null };
+        const profile = profileMap.get(application.user_id);
+        return {
+          ...application,
+          vehicle_info: info,
+          full_name: profile?.full_name ?? null,
+          phone: profile?.phone ?? null,
+          document_url: signed?.signedUrl ?? null,
+        };
+      }),
+    );
+    setRows(hydrated);
+    setMessage(profileError?.message ?? "");
+    setBusy(false);
+  }
+  useEffect(() => {
+    void refresh();
+  }, []);
+  async function decide(userId: string, approved: boolean) {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("review_provider_application", {
+      p_user_id: userId,
+      p_approved: approved,
+    });
+    setMessage(
+      error
+        ? error.message
+        : approved
+          ? "Provider approved."
+          : "Application declined.",
+    );
+    if (!error) await refresh();
+    else setBusy(false);
+  }
+  if (allowed === false)
+    return (
+      <main className="app-shell">
+        <section className="placeholder">
+          <h1>Admin access required.</h1>
+          <Link className="primary-cta" to="/">
+            Back to AtowIN
+          </Link>
+        </section>
+      </main>
+    );
+  return (
+    <main className="admin-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">ATOWIN / PROVIDER REVIEW</span>
+        <Link className="secondary-button" to="/admin">
+          Request monitor
+        </Link>
+      </header>
+      <section className="admin-content">
+        <div className="admin-title">
+          <div>
+            <div className="eyebrow">ADMIN REVIEW</div>
+            <h1>Provider applications</h1>
+            <p>
+              Review the submitted service details and private verification
+              document before approving access.
+            </p>
+          </div>
+          <button
+            className="secondary-button"
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
+            Refresh
+          </button>
+        </div>
+        {message && (
+          <p role="status" className="notice">
+            {message}
+          </p>
+        )}
+        <div className="provider-review-list">
+          {rows.map((row) => (
+            <article className="provider-review-card" key={row.user_id}>
+              <b>
+                {row.full_name || "Provider applicant"} ·{" "}
+                {row.service_type === "tow" ? "Towing" : "Fuel delivery"}
+              </b>
+              <span>Phone: {row.phone || "Not provided"}</span>
+              <span>
+                Vehicle: {String(row.vehicle_info.vehicle ?? "Not provided")} ·
+                Registration:{" "}
+                {String(row.vehicle_info.registration ?? "Not provided")}
+              </span>
+              <small>
+                Applied {new Date(row.created_at).toLocaleString("en-IN")} ·{" "}
+                {row.user_id.slice(0, 8)}
+              </small>
+              {row.document_url ? (
+                <a href={row.document_url} target="_blank" rel="noreferrer">
+                  Open private verification document
+                </a>
+              ) : (
+                <span role="alert">
+                  Verification document is unavailable; do not approve until
+                  reviewed.
+                </span>
+              )}
+              <div className="provider-review-actions">
+                <button
+                  className="primary-cta"
+                  disabled={busy || !row.document_url}
+                  onClick={() => void decide(row.user_id, true)}
+                >
+                  Approve provider
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => void decide(row.user_id, false)}
+                >
+                  Decline application
+                </button>
+              </div>
+            </article>
+          ))}
+          {!rows.length && !busy && (
+            <p className="empty-table">
+              No provider applications are waiting for review.
+            </p>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
 function AdminConsole() {
+  if (window.location.pathname === "/admin/providers")
+    return <ProviderApplications />;
+  return <AdminRequestMonitor />;
+}
+function AdminRequestMonitor() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [rows, setRows] = useState<AdminRequest[]>([]);
   const [message, setMessage] = useState("");
@@ -958,6 +1373,11 @@ function AdminConsole() {
           </div>
           <span className="live-indicator">LIVE</span>
         </div>
+        <p>
+          <Link className="text-link" to="/admin/providers">
+            Review provider applications <ArrowRight size={14} />
+          </Link>
+        </p>
         <div className="metric-grid">
           <article>
             <span>All requests</span>
@@ -1314,6 +1734,7 @@ function RouteView() {
   )
     return <Placeholder title="We can’t find that page" role="404 / ERROR" />;
   if (route.id === "onboarding") return <Onboarding />;
+  if (route.id === "signup") return <ProviderApplication />;
   if (route.id === "home-map" || route.id === "choose-service")
     return <CustomerHome />;
   if (route.id === "provider-home") return <ProviderHome />;
@@ -1360,3 +1781,4 @@ export default function App() {
     </Routes>
   );
 }
+

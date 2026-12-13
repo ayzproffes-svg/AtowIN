@@ -7,14 +7,14 @@ import { LandingPage } from "../pages/landing.page.js";
 const routes = [
   ["landing", "/", "Stuck on the"],
   ["login", "/login", "Good to have you."],
-  ["signup", "/signup", "Signup / Role pick"],
+  ["signup", "/signup", "Work with us."],
   ["phone-verify", "/verify-phone", "Phone verify"],
   ["recovery", "/recovery", "Account recovery help"],
   ["session-expired", "/session-expired", "Session expired"],
   ["onboarding", "/onboarding", "Good to have you."],
   ["error", "/404", "404 / Error"],
   ["home-map", "/app", "What happened?"],
-  ["choose-service", "/app/service", "Choose service"],
+  ["choose-service", "/app/service", "What happened?"],
   ["tow-request", "/app/tow", "Get roadside help"],
   ["fuel-request", "/app/fuel", "Get roadside help"],
   ["price-estimate", "/app/estimate", "Price estimate"],
@@ -87,3 +87,4 @@ describe("deployed web routes", () => {
     });
   }
 });
+

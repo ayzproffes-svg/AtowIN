@@ -743,10 +743,13 @@ footer small {
   margin: 48px auto;
   padding: clamp(24px, 6vw, 56px);
   background: #fffdf7;
+  color: #111;
+  color-scheme: light;
   border: 1px solid var(--line);
   box-shadow: 10px 10px 0 var(--yellow);
 }
 .service-desk h1 {
+  color: #111;
   font: clamp(40px, 7vw, 64px)/0.98 var(--display);
   margin: 18px 0;
 }
@@ -762,6 +765,7 @@ footer small {
 .request-form label {
   font-size: 13px;
   font-weight: 700;
+  color: #25231f;
 }
 .request-form input,
 .request-form select {
@@ -869,12 +873,67 @@ footer small {
   height: 250px;
   border: 0;
 }
+.map-fallback {
+  display: flex;
+  min-height: 250px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #e8e6df;
+  color: #25231f;
+  text-align: center;
+}
+.map-fallback p {
+  max-width: 340px;
+  line-height: 1.5;
+}
+.map-fallback a {
+  color: #963014;
+  font-weight: 700;
+  text-decoration: underline;
+}
 .map-credit {
   display: flex;
   justify-content: space-between;
   gap: 10px;
   padding: 9px 12px;
   font: 10px var(--mono);
+}
+.provider-application {
+  display: grid;
+  gap: 18px;
+  margin-top: 24px;
+}
+.provider-application label {
+  display: grid;
+  gap: 8px;
+  font-weight: 700;
+}
+.provider-application input,
+.provider-application select {
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid #777;
+  background: #fffdf7;
+  color: #111;
+}
+.provider-review-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+.provider-review-card {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: #fffdf7;
+  color: #111;
+}
+.provider-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .admin-shell {
   min-height: 100vh;
@@ -1442,3 +1501,4 @@ input:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
+
