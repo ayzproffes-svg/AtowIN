@@ -39,12 +39,12 @@ Create private `kyc-documents` and `job-proofs` buckets through the migration. R
 5. For Android, register package `in.atowin.app`. Obtain the signing SHA-1 from the Android debug/release signing configuration (`./gradlew signingReport` after native prebuild), then create an Android OAuth client with that package and SHA-1. Configure the native Google Sign-In plugin with the Web client ID; the app passes the ID token to Supabase Auth.
 6. Keep the OAuth client secret only in Supabase Auth provider settings. Client IDs are identifiers, not secrets, but should still be supplied through app configuration. Never add client secrets to source, app bundles or CI logs.
 
-Web OAuth/PKCE and native Google ID-token sign-in code are implemented. A dedicated Google Cloud project (`AtowIN OAuth`, project ID `speedy-cargo-517612-p8`) has been created; OAuth consent-screen setup is in progress. Supabase Google provider configuration, client IDs/secrets, Android SHA-1, and successful end-to-end sign-in are still outstanding. A test-only authentication path is not implemented; never enable one in production.
+Web OAuth/PKCE and native Google ID-token sign-in code are implemented. A dedicated Google Cloud project (`AtowIN OAuth`, project ID `speedy-cargo-517612-p8`) and Web client are configured; the consent screen is in Testing mode with the approved account as a test user. Supabase Google provider is enabled and web Google sign-in was verified on staging through the `/auth/callback` route to `/onboarding`. Create an Android OAuth client only after obtaining the package signing SHA-1. Public Google verification/publishing remains outstanding. A test-only authentication path is not implemented; never enable one in production.
 
 ## Hosting
 
 - **GitHub Pages:** web workflow builds with `VITE_BASE=/<repo>/` and deploys the static bundle. Browser history deep links use a 404 fallback. Selenium must run after the deployed URL returns HTTP 200.
-- **Vercel:** the `atowin` project and a protected staging deployment exist at `https://atowin-kucsrahg6-resolve18.vercel.app`. The project is not connected to the private GitHub repo yet. Use the root `vercel.json` SPA rewrite/security headers and `VITE_BASE=/`. Configure client-safe Supabase values after the database/Auth setup.
+- **Vercel:** the `atowin` project and READY stable staging alias exist at `https://atowin-resolve18.vercel.app`. The project is not connected to the private GitHub repo yet. Its Vite output directory is `web-app/dist`; use the root `vercel.json` SPA rewrite/security headers and `VITE_BASE=/`. Client-safe Supabase values are configured for Preview.
 - App and reports currently do not share a combined Pages deployment artifact. A report publisher/history retention job must be added before report publishing is enabled, to avoid one deployment overwriting the other.
 
 ## Feature flags and integrations
@@ -64,3 +64,4 @@ Use repository Actions secrets for `SUPABASE_TEST_URL`, `SUPABASE_TEST_ANON_KEY`
 - If a Pages deep link fails, verify `VITE_BASE` matches `/<repository>/` and the generated `404.html` is included in the deployed artifact.
 - If migration application fails, check that Supabase PostGIS is available in the `extensions` schema and apply only to a disposable/test database while diagnosing.
 - Build/test results and blockers are recorded in `docs/PROJECT_STATUS.md`.
+
