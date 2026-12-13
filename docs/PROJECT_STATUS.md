@@ -5,7 +5,7 @@ Last updated: 2026-12-13 by Codex
 ## Resume here
 
 - Current state: phases 0–4 have local artifacts; phase 5 onward is not functionally complete. A dedicated Supabase development project and Vercel staging deployment exist. This is a preview scaffold, not a launchable roadside service.
-- Exact next action: apply and validate Supabase migrations/RLS, then continue unfinished product phases. Google web OAuth/PKCE now succeeds on the stable staging URL and reaches the onboarding route; onboarding itself remains a placeholder.
+- Exact next action: implement onboarding and customer tow/fuel flows against the applied schema, then continue unfinished product phases. Google web OAuth/PKCE now succeeds on the stable staging URL and reaches the onboarding route; onboarding itself remains a placeholder.
 - Local verification command: `pnpm install --frozen-lockfile`; `pnpm lint`; `pnpm --filter @atowin/shared test`; `pnpm --filter @atowin/web-app build`; web and mobile TypeScript checks; `pnpm --filter @atowin/mobile-app build`.
 
 ## Phase checklist
@@ -13,7 +13,7 @@ Last updated: 2026-12-13 by Codex
 | Phase                            | Status             | Evidence / remaining DoD                                                                                                                                                                                                                                     |
 | -------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 0 Scaffolding                    | built-not-verified | Monorepo, lockfile, manifests, env example and ignore rules exist. Source is in private GitHub `main` (77 files). Frozen install/formatting passed; Gitleaks remains.                                                                                        |
-| 1 Supabase foundation            | in progress        | Dedicated `AtowIN-dev` project exists in Mumbai (`ap-south-1`, ref `qvayqsbnqifwjwsurgge`). Google provider, site URL and web callback allowlist configured; migrations, RLS tests and seed validation remain.                                               |
+| 1 Supabase foundation            | in progress        | Dedicated `AtowIN-dev` project exists in Mumbai (`ap-south-1`, ref `qvayqsbnqifwjwsurgge`). Google provider, site URL and web callback allowlist configured; all 3 migrations applied, 14 public tables have RLS enabled, 3 server functions and 2 private evidence buckets exist, and versions are recorded. RLS behavior tests and seed validation remain.                                               |
 | 2 Design system + inventories    | built-not-verified | Tokens, design notes, API inventory and 46-screen inventory exist. Functional components and full design system remain.                                                                                                                                      |
 | 3 Auth + roles                   | in progress        | Web Google OAuth/PKCE succeeds on stable staging and created a Google Social user in Supabase; the callback exchanges the authorization code and routes to `/onboarding`. Onboarding, role management, provider OTP and Android client/signing SHA-1 remain. |
 | 4 Landing page                   | built-not-verified | Responsive landing built; web build/typecheck passed. Deployed performance and screen-reader verification remain.                                                                                                                                            |
@@ -42,11 +42,11 @@ See [SCREEN_STATUS.md](SCREEN_STATUS.md) for all 46 rows. All are route scaffold
 - Reporting fixture checks, JS syntax checks and inventory uniqueness checks passed earlier.
 - Earlier production dependency audit reported zero critical and 6 advisories (1 low, 5 moderate). Refresh failed with npm registry DNS error (ENOTFOUND).
 - Full `pnpm -r test` is blocked by Selenium's requirement for a deployed HTTPS `BASE_URL`; mobile Jest reports no tests.
-- Staging deployment `https://atowin-resolve18.vercel.app` is READY from commit `db6618d1d6cd3e5ddf321a6a30ef575c90b12ae7`; `/login` and Google OAuth callback were verified through to `/onboarding`. `/app/tow` remains a placeholder.
+- Staging deployment `https://atowin-resolve18.vercel.app` is READY from commit `db6618d1d6cd3e5ddf321a6a30ef575c90b12ae7`; `/login` and Google OAuth callback were verified through to `/onboarding`. `/app/tow` remains a placeholder. Supabase dev migrations 001–003 applied and verified through SQL editor on 2026-12-13.
 
 ## External access checked
 
-- Supabase dashboard sign-in succeeded. Created dedicated `AtowIN-dev` in `Resolve`, Mumbai (`ap-south-1`, project ref `qvayqsbnqifwjwsurgge`). The unrelated `faultline` project (`ap-northeast-1`) remains untouched. Migrations have not been applied.
+- Supabase dashboard sign-in succeeded. Created dedicated `AtowIN-dev` in `Resolve`, Mumbai (`ap-south-1`, project ref `qvayqsbnqifwjwsurgge`). The unrelated `faultline` project (`ap-northeast-1`) remains untouched. Applied migrations `202612130001`–`003`; verified 14 RLS-enabled public tables, 3 server functions, 2 private storage buckets, and all 3 recorded migration versions.
 - Created private GitHub repository `ayzproffes-svg/AtowIN`; repo-scoped GitHub connector access is enabled. Uploaded 77 source/config/doc files in commit `ab2d4b246312e0def170d50cfd183ffd2020ed1c` on `main`; `.env` values and generated image were excluded.
 - Created Vercel project `atowin` in `Resolve`; its stable staging alias is `https://atowin-resolve18.vercel.app`. Preview `VITE_SUPABASE_URL` and browser-safe `VITE_SUPABASE_ANON_KEY` variables were added. Project is not Git-connected; no custom `staging` environment is configured.
 - Created Google Cloud project `AtowIN OAuth` (`speedy-cargo-517612-p8`), accepted Google's required User Data Policy with approval, created Web OAuth client `AtowIN Web`, configured the Vercel origin and Supabase callback, and added the approved signed-in account as the sole Testing-audience tester. The app is in Testing; public publishing/verification remains.
@@ -65,7 +65,7 @@ See [SCREEN_STATUS.md](SCREEN_STATUS.md) for all 46 rows. All are route scaffold
 - Master prompt takes precedence over the older client brief; see `ASSUMPTIONS.md`.
 - Fuel remains feature-flagged; client must confirm licensing before launch.
 - No service secrets are intentionally committed. Manual secret-pattern scan found no obvious high-risk key formats; Gitleaks remains outstanding.
-- SQL, RLS, storage policies, OTP and pricing are unverified. Do not treat this app as production-ready.
+- Schema, configured RLS policies, private storage buckets, lifecycle RPC and pricing RPC are applied on dev. Their access behavior, OTP lifecycle, pricing against seeded zones/rules, and Edge Function integration are not tested. Do not treat this app as production-ready.
 - Existing cloud resources are not presumed to belong to AtowIN and were not changed.
 
 ## Session log
@@ -77,3 +77,4 @@ See [SCREEN_STATUS.md](SCREEN_STATUS.md) for all 46 rows. All are route scaffold
 - 2026-12-13: completed Google Web OAuth client and consent Testing setup with user approval, enabled the Supabase Auth provider, saved the staging Site URL and `/auth/callback` allowlist, and added the approved signed-in account as the sole tester. Vercel staging deployment from Git commit `8094747` is READY at `https://atowin-nll22381u-resolve18.vercel.app`. End-to-end login remains unverified; unfinished phase work is listed above.
 - 2026-12-13: fixed the PKCE callback to exchange the parsed authorization code, corrected Vercel Vite output directory, deployed commit `db6618d` to READY staging, and moved Supabase Site URL/callback plus Google JavaScript origin to the stable staging alias. Completed a live Google sign-in; Supabase lists the authenticated Google Social user and staging routes to `/onboarding`.
 
+- 2026-12-13: applied the three Supabase migrations to dedicated AtowIN-dev through its SQL editor, registered versions, and verified 14 RLS-enabled public tables, 3 server functions, and 2 private evidence buckets. Placeholder onboarding/service screens remain; no live service transactions are possible yet.
