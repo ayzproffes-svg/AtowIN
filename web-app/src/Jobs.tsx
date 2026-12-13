@@ -1,3 +1,4 @@
+import { Position, Conversation } from "./Live";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "./supabase";
@@ -65,6 +66,8 @@ export function Jobs({ provider = false }: { provider?: boolean }) {
       <section className="service-desk">
         <Link to={provider ? "/provider" : "/app"}>Back to dashboard</Link>
         <h1>{title}</h1>
+        {provider && <Position />}
+        <Link to="/support">Report a problem</Link>
         {message && (
           <p role="status">
             {message} <Link to="/login">Sign in</Link>
@@ -178,6 +181,17 @@ function JobCard({
       <small>
         {new Date(job.created_at).toLocaleString("en-IN")} · Reference {job.id}
       </small>
+      {["accepted", "arriving", "in_progress"].includes(job.status) && (
+        <Conversation id={job.id} provider={provider} />
+      )}
+      {job.status === "no_provider_found" && (
+        <p>
+          No match found. Your reserved credits have been released.{" "}
+          <Link to={job.service_type === "fuel" ? "/app/fuel" : "/app/tow"}>
+            Try again
+          </Link>
+        </p>
+      )}
       {provider && job.status === "accepted" && button("arriving", "On my way")}
       {job.status === "arriving" &&
         (provider ? (
@@ -213,7 +227,7 @@ function JobCard({
         ["accepted", "arriving"].includes(job.status)) &&
         button("cancelled", "Cancel request")}
       {!provider && job.status === "completed" && job.price !== null && (
-        <Link to={"/app/payment?request=" + job.id}>Test checkout</Link>
+        <Link to={"/app/payment?request=" + job.id}>View credit payment</Link>
       )}
       {notice &&
         (!notice.startsWith("Start code") || job.status === "arriving") && (

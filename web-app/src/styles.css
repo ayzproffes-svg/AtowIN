@@ -1585,3 +1585,75 @@ input:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
+.admin-shell,
+.app-shell,
+.service-desk,
+.public-policy {
+  color-scheme: light;
+  background: #fffdf7;
+  color: #171614;
+  --ink: #171614;
+  --paper: #fffdf7;
+  --line: #bdb9ae;
+}
+.app-shell .placeholder > p,
+.app-shell .placeholder label,
+.app-shell .placeholder-note,
+.app-shell .phone-control span,
+.app-shell .google-button {
+  color: #25231f;
+}
+.app-shell input,
+.app-shell select,
+.app-shell textarea,
+.admin-shell input {
+  background: white;
+  color: #151515;
+  border: 1px solid #78746a;
+  padding: 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+.app-shell .primary-cta,
+.admin-shell .primary-cta {
+  background: #ba3515;
+  color: white;
+}
+.ops-nav {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.ops-nav a {
+  color: #171614;
+  background: #f6edcf;
+  padding: 12px 16px;
+  text-decoration: underline;
+  font-weight: 600;
+}
+.app-header,
+.panel-head {
+  flex-wrap: wrap;
+  gap: 10px;
+  height: auto;
+}
+.job-card {
+  overflow-wrap: anywhere;
+}
+.job-card .map-credit {
+  color: white;
+  background: #171614;
+}
+.job-card button {
+  color: white;
+  background: #171614;
+}
+.request-form,
+.request-form label {
+  min-width: 0;
+}
+.request-form input,
+.request-form select {
+  width: 100%;
+}

@@ -1,3 +1,5 @@
+import { Position, Lookup } from "./Live";
+import { AdminNav, Operations, Balance, Support, useRates } from "./Operations";
 import { Jobs } from "./Jobs";
 import {
   Link,
@@ -26,33 +28,12 @@ import { APP_CONFIG } from "../../packages/shared/src/index";
 import { SCREEN_DEFINITIONS } from "../../packages/shared/src/screens";
 const ENABLE_SWIGGY = import.meta.env.VITE_ENABLE_SWIGGY === "true";
 const ENABLE_FUEL_DELIVERY =
-  import.meta.env.VITE_ENABLE_FUEL_DELIVERY === "true";
+  import.meta.env.VITE_ENABLE_FUEL_DELIVERY !== "false";
 type InstallChoice = { outcome: "accepted" | "dismissed" };
 type InstallEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<InstallChoice>;
 };
-type RazorpayResponse = {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-};
-type RazorpayOptions = {
-  key: string;
-  order_id: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  theme: { color: string };
-  handler: (response: RazorpayResponse) => void;
-  modal: { ondismiss: () => void };
-};
-declare global {
-  interface Window {
-    Razorpay?: new (options: RazorpayOptions) => { open: () => void };
-  }
-}
 function InstallAppButton() {
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const [message, setMessage] = useState("");
@@ -96,6 +77,7 @@ function Brand() {
 
 const screens = SCREEN_DEFINITIONS;
 function Landing() {
+  const rates = useRates();
   const [service, setService] = useState("Tow");
   const [menuOpen, setMenuOpen] = useState(false);
   return (
@@ -142,8 +124,7 @@ function Landing() {
             road? <em>We move.</em>
           </h1>
           <p className="hero-intro">
-            Try the towing demo. No real roadside service is dispatched. Request
-            help, see who’s coming, get back to your day.
+            Choose your pickup, check the fare and follow your provider.
           </p>
           <div
             className="service-switch"
@@ -319,8 +300,10 @@ function Landing() {
             <em>we come near.</em>
           </h2>
           <p>
-            Towing costs ₹20/km in the demo, measured directly between pins.
-            You’ll see your estimate before the request goes out.
+            Towing{" "}
+            {rates ? "costs ₹" + rates.tow + "/km" : "is priced by distance"},
+            measured directly between pins. You’ll see your estimate before the
+            request goes out.
           </p>
           <Link to="/app/service" className="text-link">
             See how pricing works <ArrowRight size={16} />
@@ -473,75 +456,64 @@ function PublicPolicy({ kind }: { kind: "privacy" | "terms" }) {
         </span>
       </header>
       <article className="public-policy">
-        <div className="eyebrow">ATOWIN · DEMONSTRATION PROJECT</div>
+        <div className="eyebrow">ATOWIN · ACCOUNT INFORMATION</div>
         <h1>{privacy ? "Privacy policy" : "Terms of use"}</h1>
         <p>Effective date: 13 December 2026</p>
         {privacy ? (
           <>
-            <h2>What this demo collects</h2>
+            <h2>Information we collect</h2>
             <p>
               When you sign in, Google and Supabase provide AtowIN with your
               account identifier, name, email address and profile image. If you
-              continue onboarding or request service, the demo may also store
-              your phone number, service type, landmark text, map pin
-              coordinates, request history, and provider vehicle and
-              verification details.
+              continue onboarding or request service, AtowIN may also store your
+              phone number, service type, landmark text, map pin coordinates,
+              request history, and provider vehicle and verification details.
             </p>
             <h2>How the data is used</h2>
             <p>
-              AtowIN uses these details to demonstrate sign-in, request pricing,
-              provider review and dispatch workflows. Provider verification
-              files are stored in a private Supabase storage bucket and are
-              intended to be visible only to the applicant and authorized
-              administrators.
+              AtowIN uses these details for sign-in, request pricing, provider
+              review and dispatch workflows. Provider verification files are
+              stored in a private Supabase storage bucket and are intended to be
+              visible only to the applicant and authorized administrators.
             </p>
             <h2>Third-party services</h2>
             <p>
               Google handles sign-in. Supabase hosts authentication and
               application data. OpenStreetMap tile servers receive the browser’s
-              IP address and referrer when map tiles load. Razorpay checkout is
-              intended for test mode only and is unavailable until test
-              credentials are configured. Do not enter payment details into this
-              demo unless the checkout clearly identifies itself as a test
-              transaction.
+              IP address and referrer when map tiles load. Photon receives place
+              searches. During an active job the customer and provider can
+              exchange messages and contact information. Shared provider GPS is
+              visible to the assigned customer and administrators.
             </p>
             <h2>Retention and contact</h2>
             <p>
               This project does not yet provide complete self-service data
               export or deletion controls. Avoid submitting sensitive personal
-              documents or information that is not needed for the demonstration.
-              For questions about this demo, contact{" "}
+              documents or information that is not needed for service. For
+              questions about your account, contact{" "}
               <a href="mailto:ayz.proffes@gmail.com">ayz.proffes@gmail.com</a>.
             </p>
           </>
         ) : (
           <>
-            <h2>Demonstration use</h2>
+            <h2>Availability and credits</h2>
             <p>
-              AtowIN is a college project demonstration. It does not currently
-              dispatch guaranteed real-world roadside assistance, towing, fuel
-              delivery or other services. A request in the demo may not be
-              fulfilled by a real provider.
-            </p>
-            <h2>Prices and payments</h2>
-            <p>
-              The tow demo rate is ₹20 per kilometre with no base fee, measured
-              directly between pins. This is sample pricing for demonstration
-              only, not an offer for a real service. Payment checkout is
-              restricted to Razorpay test mode when configured; no live payment
-              should be made through this demonstration.
+              Availability depends on nearby providers. Each account starts with
+              ₹400 of AtowIN credits. Credits are reserved on request, released
+              on cancellation or no match, and transferred to the provider on
+              completion. Credits cannot be exchanged for cash.
             </p>
             <h2>Accounts and provider applications</h2>
             <p>
               Use accurate information only for accounts and provider
-              demonstrations. Provider access is subject to application review.
-              Do not upload documents belonging to another person or use the
+              applications. Provider access is subject to application review. Do
+              not upload documents belonging to another person or use the
               application to request emergency services.
             </p>
             <h2>Availability</h2>
             <p>
-              This software and its integrations are provided as a demonstration
-              and may be incomplete, unavailable or changed without notice. For
+              AtowIN and its integrations depend on network availability and may
+              be incomplete, unavailable or changed without notice. For
               questions, contact{" "}
               <a href="mailto:ayz.proffes@gmail.com">ayz.proffes@gmail.com</a>.
             </p>
@@ -572,7 +544,7 @@ function Placeholder({ title, role }: { title: string; role: string }) {
         <p>
           {role.includes("404")
             ? "This page is unavailable."
-            : "This feature is unavailable in the demo."}
+            : "This feature is currently unavailable."}
         </p>
         <Link className="primary-cta" to="/login" data-testid="continue">
           Continue <ArrowRight size={18} />
@@ -984,6 +956,8 @@ function CustomerHome() {
       <section className="service-desk">
         <div className="eyebrow">ATOWIN / SERVICE DESK</div>
         <h1>What happened?</h1>
+        <Balance />
+        <Link to="/support">Report a problem</Link>
         <p>
           Choose the help you need. Requests are sent to approved providers.
         </p>
@@ -1076,6 +1050,15 @@ function ProviderHome() {
       <section className="service-desk">
         <div className="eyebrow">ATOWIN / PROVIDER HOME</div>
         <h1>{service}</h1>
+        <Balance />
+        <Link to="/provider/earnings">Earnings and payouts</Link> ·{" "}
+        <Link to="/support">Report a problem</Link>
+        {kyc === "approved" && <Position />}
+        {status === "Not signed in" && (
+          <Link className="primary-cta" to="/login">
+            Sign in
+          </Link>
+        )}
         <p>
           Verification and availability: <strong>{status}</strong>
         </p>
@@ -1111,7 +1094,7 @@ function ProviderHome() {
         )}
         {profileExists && kyc === "approved" && online && (
           <Link className="primary-cta" to="/provider/incoming">
-            Open matching requests <ArrowRight size={16} />
+            View and accept requests <ArrowRight size={16} />
           </Link>
         )}
         <Link className="text-link" to="/provider/history">
@@ -1121,122 +1104,6 @@ function ProviderHome() {
           Only admins can approve KYC. Online dispatch requires an approved
           provider profile.
         </p>
-      </section>
-    </main>
-  );
-}
-function PaymentDemo() {
-  const [state, setState] = useState("");
-  const [requestId, setRequestId] = useState(
-    new URLSearchParams(useLocation().search).get("request") ?? "",
-  );
-  const [busy, setBusy] = useState(false);
-  async function payWithRazorpay() {
-    const client = supabase;
-    if (!client || !requestId.trim()) {
-      setState("Enter the completed service request ID first.");
-      return;
-    }
-    setBusy(true);
-    setState("");
-    const { data: order, error } = await client.functions.invoke(
-      "create-payment-order",
-      { body: { request_id: requestId.trim() } },
-    );
-    if (error || !order?.key_id || !order?.order_id) {
-      setState(order?.error ?? "Razorpay test checkout is not configured yet.");
-      setBusy(false);
-      return;
-    }
-    const checkoutScript = document.querySelector<HTMLScriptElement>(
-      "script[data-razorpay-checkout]",
-    );
-    const script = checkoutScript ?? document.createElement("script");
-    if (!checkoutScript) {
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.dataset.razorpayCheckout = "true";
-      document.body.append(script);
-    }
-    try {
-      await new Promise<void>((resolve, reject) => {
-        if (window.Razorpay) return resolve();
-        script.onload = () => resolve();
-        script.onerror = () =>
-          reject(new Error("Razorpay checkout could not load."));
-      });
-      const Razorpay = window.Razorpay;
-      if (!Razorpay) throw new Error("Razorpay checkout is unavailable.");
-      const checkout = new Razorpay({
-        key: order.key_id,
-        order_id: order.order_id,
-        amount: order.amount,
-        currency: order.currency,
-        name: APP_CONFIG.name,
-        description: "AtowIN completed roadside service",
-        handler: async (result) => {
-          const { data: verified, error: verifyError } =
-            await client.functions.invoke("verify-payment", {
-              body: { request_id: requestId.trim(), ...result },
-            });
-          setState(
-            verifyError
-              ? "Payment was returned, but server verification failed."
-              : verified?.verified
-                ? "Razorpay test payment verified."
-                : "Payment could not be verified.",
-          );
-          setBusy(false);
-        },
-        modal: { ondismiss: () => setBusy(false) },
-        theme: { color: "#ff4b1f" },
-      });
-      checkout.open();
-    } catch (error) {
-      setState(
-        error instanceof Error ? error.message : "Checkout could not start.",
-      );
-      setBusy(false);
-    }
-  }
-  return (
-    <main className="app-shell">
-      <header className="app-header">
-        <Link to="/">
-          <Brand />
-        </Link>
-        <span className="eyebrow">DEMO CHECKOUT</span>
-      </header>
-      <section className="service-desk">
-        <div className="eyebrow">ATOWIN / PAYMENT</div>
-        <h1>Razorpay test checkout</h1>
-        <p>
-          Uses Razorpay test mode only. Enter a completed request ID to start
-          its sandbox checkout.
-        </p>
-        <p className="notice">
-          Test credentials must be configured in Supabase Edge Function secrets.
-          Do not enter live credentials here.
-        </p>
-        <label className="payment-request-id">
-          Completed request ID
-          <input
-            value={requestId}
-            onChange={(event) => setRequestId(event.target.value)}
-            placeholder="Paste service request ID"
-          />
-        </label>
-        <button
-          className="primary-cta"
-          data-testid="razorpay-test-checkout"
-          disabled={busy}
-          onClick={() => void payWithRazorpay()}
-        >
-          {busy ? "Opening checkout…" : "Pay with Razorpay test mode"}
-        </button>
-        {state && <p role="status">{state}</p>}
-        <Link className="text-link" to="/app">
-          Back to service desk
-        </Link>
       </section>
     </main>
   );
@@ -1468,6 +1335,7 @@ function ProviderApplications() {
         </Link>
       </header>
       <section className="admin-content">
+        <AdminNav />
         <div className="admin-title">
           <div>
             <div className="eyebrow">ADMIN REVIEW</div>
@@ -1523,7 +1391,7 @@ function ProviderApplications() {
                   disabled={busy || !row.document_url}
                   onClick={() => void decide(row.user_id, true)}
                 >
-                  Approve provider
+                  Accept provider application
                 </button>
                 <button
                   className="secondary-button"
@@ -1537,7 +1405,8 @@ function ProviderApplications() {
           ))}
           {!rows.length && !busy && (
             <p className="empty-table">
-              No provider applications are waiting for review.
+              No pending applications. Once a provider submits their document,
+              their approval controls appear here.
             </p>
           )}
         </div>
@@ -1546,8 +1415,17 @@ function ProviderApplications() {
   );
 }
 function AdminConsole() {
-  if (useLocation().pathname === "/admin/providers")
-    return <ProviderApplications />;
+  const path = useLocation().pathname;
+  if (
+    [
+      "/admin/map",
+      "/admin/pricing",
+      "/admin/users",
+      "/admin/disputes",
+    ].includes(path)
+  )
+    return <Operations key={path} />;
+  if (path === "/admin/providers") return <ProviderApplications />;
   return <AdminRequestMonitor />;
 }
 function AdminRequestMonitor() {
@@ -1635,18 +1513,18 @@ function AdminRequestMonitor() {
         </button>
       </header>
       <section className="admin-content">
+        <AdminNav />
         <div className="admin-title">
           <div>
             <div className="eyebrow">LIVE OPERATIONS · AUTO-REFRESH 15 SEC</div>
             <h1>Service monitor</h1>
-            <p>
-              Requests and dispatch status from the AtowIN development database.
-            </p>
+            <Balance />
+            <p>Monitor assignments and review pending providers.</p>
           </div>
           <span className="live-indicator">LIVE</span>
         </div>
         <p>
-          <Link className="text-link" to="/admin/providers">
+          <Link className="primary-cta" to="/admin/providers">
             Review provider applications <ArrowRight size={14} />
           </Link>
         </p>
@@ -1693,7 +1571,7 @@ function AdminRequestMonitor() {
                   <th>Reference</th>
                   <th>Service</th>
                   <th>Status</th>
-                  <th>Pickup coordinates</th>
+                  <th>Pickup and destination</th>
                   <th>Price</th>
                   <th>Created</th>
                 </tr>
@@ -1724,7 +1602,7 @@ function AdminRequestMonitor() {
                         </span>
                       </td>
                       <td>
-                        {r.pickup_label ?? r.pickup}
+                        {r.pickup_label ?? "Landmark unavailable"}
                         {r.dropoff_label && (
                           <small>Drop-off: {r.dropoff_label}</small>
                         )}
@@ -1748,9 +1626,13 @@ function AdminRequestMonitor() {
   );
 }
 function ServiceDesk({ provider = false }: { provider?: boolean }) {
+  const rates = useRates();
+  const path = useLocation().pathname;
   const navigate = useNavigate();
   const [session, setSession] = useState<Session | null>(null);
-  const [service, setService] = useState<"tow" | "fuel">("tow");
+  const [service, setService] = useState<"tow" | "fuel">(
+    path === "/app/fuel" ? "fuel" : "tow",
+  );
   const [pickupLat, setPickupLat] = useState("13.0827");
   const [pickupLng, setPickupLng] = useState("80.2707");
   const [dropLat, setDropLat] = useState("13.0604");
@@ -1786,14 +1668,18 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
     setBusy(true);
     setNotice("");
     const { data, error } = await supabase.rpc("open_service_requests");
-    if (error) setNotice(error.message);
-    else setJobs((data ?? []) as typeof jobs);
+    if (error) {
+      setJobs([]);
+      setNotice(
+        "You need an approved provider account. Go online from your provider dashboard and share GPS.",
+      );
+    } else setJobs((data ?? []) as typeof jobs);
     setBusy(false);
   }
   useEffect(() => {
     if (provider && session) {
       void loadJobs();
-      const timer = setInterval(() => void loadJobs(), 15000);
+      const timer = setInterval(() => void loadJobs(), 5000);
       return () => clearInterval(timer);
     }
   }, [provider, session]);
@@ -1843,22 +1729,20 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
     setBusy(true);
     setNotice("");
     setQuote(null);
-    if (service !== "tow") {
-      setBusy(false);
-      setNotice("Fuel delivery is unavailable.");
-      return;
-    }
-    const { data, error } = await supabase.rpc("tow_quote", {
+    const { data, error } = await supabase.rpc("estimate_service_price", {
+      p_service_type: service,
       p_pickup_lat: Number(pickupLat),
       p_pickup_lon: Number(pickupLng),
-      p_dropoff_lat: Number(dropLat),
-      p_dropoff_lon: Number(dropLng),
+      p_dropoff_lat: service === "tow" ? Number(dropLat) : null,
+      p_dropoff_lon: service === "tow" ? Number(dropLng) : null,
+      p_fuel_type: service === "fuel" ? fuelType : null,
+      p_litres: service === "fuel" ? Number(litres) : null,
     });
     if (error || typeof data?.price_inr !== "number")
       setNotice(
         error?.code === "42501"
-          ? "Use a customer account to request a tow."
-          : "Check that both pins are different and retry.",
+          ? "Use a customer account to request service."
+          : "Check your service details and map pins.",
       );
     else setQuote(data);
     setBusy(false);
@@ -1904,8 +1788,8 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
         ) : provider ? (
           <>
             <p>
-              Requests are visible only to approved providers marked online for
-              the matching service.
+              Share GPS and stay online. Each matching request has a 30-second
+              acceptance window.
             </p>
             <button
               className="primary-cta"
@@ -1914,6 +1798,8 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
             >
               {busy ? "Refreshing…" : "Refresh requests"}
             </button>
+            <Position />
+            <Link to="/provider">Provider dashboard</Link>
             <div className="job-list">
               {jobs.map((job) => (
                 <article className="job-card" key={job.id}>
@@ -1935,11 +1821,17 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
                   </button>
                 </article>
               ))}
-              {!jobs.length && <p>No matching open requests right now.</p>}
+              {!jobs.length && (
+                <p>
+                  No active offer. The Accept request button appears when a
+                  nearby job is offered to you.
+                </p>
+              )}
             </div>
           </>
         ) : (
           <form onSubmit={createRequest}>
+            <Balance />
             <fieldset
               className="request-form"
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
@@ -1972,6 +1864,15 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
                   }}
                 />
               </label>
+              <Lookup
+                label={pickupLabel}
+                choose={(name, lat, lon) => {
+                  setPickupLabel(name);
+                  setPickupLat(String(lat));
+                  setPickupLng(String(lon));
+                  setQuote(null);
+                }}
+              />
               <MapPreview
                 label="Pickup"
                 latitude={pickupLat}
@@ -1998,6 +1899,15 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
                       }}
                     />
                   </label>
+                  <Lookup
+                    label={dropoffLabel}
+                    choose={(name, lat, lon) => {
+                      setDropoffLabel(name);
+                      setDropLat(String(lat));
+                      setDropLng(String(lon));
+                      setQuote(null);
+                    }}
+                  />
                   <MapPreview
                     label="Drop-off"
                     latitude={dropLat}
@@ -2015,9 +1925,10 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
                     Fuel type
                     <select
                       value={fuelType}
-                      onChange={(e) =>
-                        setFuelType(e.target.value as "petrol" | "diesel")
-                      }
+                      onChange={(e) => {
+                        setQuote(null);
+                        setFuelType(e.target.value as "petrol" | "diesel");
+                      }}
                     >
                       <option value="petrol">Petrol</option>
                       <option value="diesel">Diesel</option>
@@ -2032,16 +1943,25 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
                       max="100"
                       step="0.5"
                       value={litres}
-                      onChange={(e) => setLitres(e.target.value)}
+                      onChange={(e) => {
+                        setQuote(null);
+                        setLitres(e.target.value);
+                      }}
                     />
                   </label>
                 </div>
               )}
               <p className="notice">
                 {service === "tow"
-                  ? "Tow demo rate: ₹20/km with no base fee. Confirm both pins. Distance is straight-line, and typing a label does not move a pin."
-                  : "Fuel rates are not configured yet. The server must return a quote before you can send a request."}{" "}
-                No payment is taken when requesting service.
+                  ? "Towing · ₹" +
+                    (rates?.tow ?? "—") +
+                    "/km straight-line distance. Confirm both pins."
+                  : "Fuel · ₹" +
+                    (rates?.fuel ?? "—") +
+                    "/L plus ₹" +
+                    (rates?.delivery ?? "—") +
+                    " delivery."}{" "}
+                Credits are reserved when you send a request.
               </p>
               <button
                 type="button"
@@ -2098,7 +2018,10 @@ function RouteView() {
   if (route.id === "home-map" || route.id === "choose-service")
     return <CustomerHome />;
   if (route.id === "provider-home") return <ProviderHome />;
-  if (route.id === "payment") return <PaymentDemo />;
+  if (route.id === "payment") return <Balance history />;
+  if (route.id === "earnings" || route.id === "payouts")
+    return <Balance history title="Earnings and payouts" />;
+  if (route.id === "support") return <Support />;
   if (
     route.id === "admin-dashboard" ||
     route.id === "provider-approvals" ||
@@ -2117,15 +2040,9 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/app/tow" element={<ServiceDesk />} />
-      <Route
-        path="/app/fuel"
-        element={
-          <Placeholder
-            title="Fuel delivery unavailable"
-            role="Service paused"
-          />
-        }
-      />
+      {ENABLE_FUEL_DELIVERY && (
+        <Route path="/app/fuel" element={<ServiceDesk key="fuel" />} />
+      )}
       <Route path="/app/orders" element={<Jobs />} />
       <Route path="/app/orders/:id" element={<Jobs />} />
       {["/app/tracking", "/app/searching", "/app/complete"].map((path) => (
