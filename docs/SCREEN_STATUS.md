@@ -4,6 +4,8 @@
 | ------------------- | ------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------- |
 | ID                  | Screen                         | Route scaffold / placeholder                                                              | Shared route scaffold / placeholder | Mapped test cases                         |
 | landing             | Landing                        | Route scaffold / placeholder                                                              | Shared route scaffold / placeholder | WEB-SMOKE-001, WEB-FUNC-001, WEB-UIUX-001 |
+| privacy             | Privacy policy                 | Public policy page; deployed verification pending                                         | Not implemented                     | Not yet mapped                            |
+| terms               | Terms of use                   | Public demo terms page; deployed verification pending                                     | Not implemented                     | Not yet mapped                            |
 | login               | Login                          | Route scaffold / placeholder                                                              | Shared route scaffold / placeholder | WEB-SMOKE-002, WEB-FUNC-002, WEB-UIUX-002 |
 | signup              | Provider application           | Provider application + private verification upload; deployment pending                    | Shared route scaffold / placeholder | WEB-SMOKE-003, WEB-FUNC-003, WEB-UIUX-003 |
 | phone-verify        | Phone verify                   | Route scaffold / placeholder                                                              | Shared route scaffold / placeholder | WEB-SMOKE-004, WEB-FUNC-004, WEB-UIUX-004 |
@@ -49,4 +51,3 @@
 | instamart           | Instamart browse / search      | Route scaffold / placeholder                                                              | Shared route scaffold / placeholder | WEB-SMOKE-044, WEB-FUNC-044, WEB-UIUX-044 |
 | cart                | Cart and checkout              | Route scaffold / placeholder                                                              | Shared route scaffold / placeholder | WEB-SMOKE-045, WEB-FUNC-045, WEB-UIUX-045 |
 | swiggy-tracking     | Swiggy order tracking          | Route scaffold / placeholder                                                              | Shared route scaffold / placeholder | WEB-SMOKE-046, WEB-FUNC-046, WEB-UIUX-046 |
-

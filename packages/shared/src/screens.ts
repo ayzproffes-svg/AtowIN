@@ -1,5 +1,7 @@
 export const SCREEN_DEFINITIONS = [
   { id: "landing", name: "Landing", path: "/", role: "Public" },
+  { id: "privacy", name: "Privacy policy", path: "/privacy", role: "Public" },
+  { id: "terms", name: "Terms of use", path: "/terms", role: "Public" },
   { id: "login", name: "Login", path: "/login", role: "Public" },
   { id: "signup", name: "Signup / Role pick", path: "/signup", role: "Public" },
   {

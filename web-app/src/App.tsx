@@ -20,6 +20,7 @@ import {
   validCoordinate,
   validProviderDocument,
 } from "./validation";
+import { coordinatesAtMapPoint, getOpenStreetMapTiles } from "./map-tiles";
 import { APP_CONFIG } from "../../packages/shared/src/index";
 import { SCREEN_DEFINITIONS } from "../../packages/shared/src/screens";
 const ENABLE_SWIGGY = import.meta.env.VITE_ENABLE_SWIGGY === "true";
@@ -30,6 +31,27 @@ type InstallEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<InstallChoice>;
 };
+type RazorpayResponse = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
+type RazorpayOptions = {
+  key: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  theme: { color: string };
+  handler: (response: RazorpayResponse) => void;
+  modal: { ondismiss: () => void };
+};
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => { open: () => void };
+  }
+}
 function InstallAppButton() {
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const [message, setMessage] = useState("");
@@ -423,7 +445,8 @@ function Landing() {
         <span>ROADSIDE, REIMAGINED · {APP_CONFIG.city.toUpperCase()}</span>
         <div>
           <Link to="/support">Help</Link>
-          <Link to="/settings">Privacy</Link>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/terms">Terms</Link>
           <Link to="/login">Sign in</Link>
         </div>
         <small>
@@ -433,6 +456,100 @@ function Landing() {
       <Link to="/app/service" className="sticky-cta">
         Get help now <ArrowRight size={17} />
       </Link>
+    </main>
+  );
+}
+
+function PublicPolicy({ kind }: { kind: "privacy" | "terms" }) {
+  const privacy = kind === "privacy";
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <span className="eyebrow">
+          ATOWIN / {privacy ? "PRIVACY" : "TERMS"}
+        </span>
+      </header>
+      <article className="public-policy">
+        <div className="eyebrow">ATOWIN · DEMONSTRATION PROJECT</div>
+        <h1>{privacy ? "Privacy policy" : "Terms of use"}</h1>
+        <p>Effective date: 13 December 2026</p>
+        {privacy ? (
+          <>
+            <h2>What this demo collects</h2>
+            <p>
+              When you sign in, Google and Supabase provide AtowIN with your
+              account identifier, name, email address and profile image. If you
+              continue onboarding or request service, the demo may also store
+              your phone number, service type, landmark text, map pin
+              coordinates, request history, and provider vehicle and
+              verification details.
+            </p>
+            <h2>How the data is used</h2>
+            <p>
+              AtowIN uses these details to demonstrate sign-in, request pricing,
+              provider review and dispatch workflows. Provider verification
+              files are stored in a private Supabase storage bucket and are
+              intended to be visible only to the applicant and authorized
+              administrators.
+            </p>
+            <h2>Third-party services</h2>
+            <p>
+              Google handles sign-in. Supabase hosts authentication and
+              application data. OpenStreetMap tile servers receive the browser’s
+              IP address and referrer when map tiles load. Razorpay checkout is
+              intended for test mode only and is unavailable until test
+              credentials are configured. Do not enter payment details into this
+              demo unless the checkout clearly identifies itself as a test
+              transaction.
+            </p>
+            <h2>Retention and contact</h2>
+            <p>
+              This project does not yet provide complete self-service data
+              export or deletion controls. Avoid submitting sensitive personal
+              documents or information that is not needed for the demonstration.
+              For questions about this demo, contact{" "}
+              <a href="mailto:ayz.proffes@gmail.com">ayz.proffes@gmail.com</a>.
+            </p>
+          </>
+        ) : (
+          <>
+            <h2>Demonstration use</h2>
+            <p>
+              AtowIN is a college project demonstration. It does not currently
+              dispatch guaranteed real-world roadside assistance, towing, fuel
+              delivery or other services. A request in the demo may not be
+              fulfilled by a real provider.
+            </p>
+            <h2>Prices and payments</h2>
+            <p>
+              The Chennai tow rate of ₹20 per kilometre is sample pricing for
+              demonstration only. It is not an offer for a real service. Payment
+              checkout is restricted to Razorpay test mode when configured; no
+              live payment should be made through this demonstration.
+            </p>
+            <h2>Accounts and provider applications</h2>
+            <p>
+              Use accurate information only for accounts and provider
+              demonstrations. Provider access is subject to application review.
+              Do not upload documents belonging to another person or use the
+              application to request emergency services.
+            </p>
+            <h2>Availability</h2>
+            <p>
+              This software and its integrations are provided as a demonstration
+              and may be incomplete, unavailable or changed without notice. For
+              questions, contact{" "}
+              <a href="mailto:ayz.proffes@gmail.com">ayz.proffes@gmail.com</a>.
+            </p>
+          </>
+        )}
+        <Link className="text-link" to="/">
+          Back to AtowIN
+        </Link>
+      </article>
     </main>
   );
 }
@@ -967,6 +1084,74 @@ function ProviderHome() {
 }
 function PaymentDemo() {
   const [state, setState] = useState("");
+  const [requestId, setRequestId] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function payWithRazorpay() {
+    if (!supabase || !requestId.trim()) {
+      setState("Enter the completed service request ID first.");
+      return;
+    }
+    setBusy(true);
+    setState("");
+    const { data: order, error } = await supabase.functions.invoke(
+      "create-payment-order",
+      { body: { request_id: requestId.trim() } },
+    );
+    if (error || !order?.key_id || !order?.order_id) {
+      setState(order?.error ?? "Razorpay test checkout is not configured yet.");
+      setBusy(false);
+      return;
+    }
+    const checkoutScript = document.querySelector<HTMLScriptElement>(
+      "script[data-razorpay-checkout]",
+    );
+    const script = checkoutScript ?? document.createElement("script");
+    if (!checkoutScript) {
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.dataset.razorpayCheckout = "true";
+      document.body.append(script);
+    }
+    try {
+      await new Promise<void>((resolve, reject) => {
+        if (window.Razorpay) return resolve();
+        script.onload = () => resolve();
+        script.onerror = () =>
+          reject(new Error("Razorpay checkout could not load."));
+      });
+      const Razorpay = window.Razorpay;
+      if (!Razorpay) throw new Error("Razorpay checkout is unavailable.");
+      const checkout = new Razorpay({
+        key: order.key_id,
+        order_id: order.order_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: APP_CONFIG.name,
+        description: "AtowIN completed roadside service",
+        handler: async (result) => {
+          const { data: verified, error: verifyError } =
+            await supabase.functions.invoke("verify-payment", {
+              body: { request_id: requestId.trim(), ...result },
+            });
+          setState(
+            verifyError
+              ? "Payment was returned, but server verification failed."
+              : verified?.verified
+                ? "Razorpay test payment verified."
+                : "Payment could not be verified.",
+          );
+          setBusy(false);
+        },
+        modal: { ondismiss: () => setBusy(false) },
+        theme: { color: "#ff4b1f" },
+      });
+      checkout.open();
+    } catch (error) {
+      setState(
+        error instanceof Error ? error.message : "Checkout could not start.",
+      );
+      setBusy(false);
+    }
+  }
   return (
     <main className="app-shell">
       <header className="app-header">
@@ -977,35 +1162,30 @@ function PaymentDemo() {
       </header>
       <section className="service-desk">
         <div className="eyebrow">ATOWIN / PAYMENT</div>
-        <h1>Demo payment</h1>
+        <h1>Razorpay test checkout</h1>
         <p>
-          This free demonstration does not contact Razorpay or move money.
-          Configure Razorpay test credentials to exercise its sandbox; no live
-          key is included.
+          Uses Razorpay test mode only. Enter a completed request ID to start
+          its sandbox checkout.
         </p>
         <p className="notice">
-          No charge will be taken. Prices are not configured yet, so this is
-          only a payment-flow preview.
+          Test credentials must be configured in Supabase Edge Function secrets.
+          Do not enter live credentials here.
         </p>
+        <label className="payment-request-id">
+          Completed request ID
+          <input
+            value={requestId}
+            onChange={(event) => setRequestId(event.target.value)}
+            placeholder="Paste service request ID"
+          />
+        </label>
         <button
           className="primary-cta"
-          data-testid="mock-payment-success"
-          onClick={() => {
-            localStorage.setItem("atowin-demo-payment", "success");
-            setState("Demo payment marked successful. No money moved.");
-          }}
+          data-testid="razorpay-test-checkout"
+          disabled={busy}
+          onClick={() => void payWithRazorpay()}
         >
-          Simulate successful payment
-        </button>
-        <button
-          className="secondary-button"
-          data-testid="mock-payment-failure"
-          onClick={() => {
-            localStorage.setItem("atowin-demo-payment", "failed");
-            setState("Demo payment marked failed. No money moved.");
-          }}
-        >
-          Simulate failed payment
+          {busy ? "Opening checkout…" : "Pay with Razorpay test mode"}
         </button>
         {state && <p role="status">{state}</p>}
         <Link className="text-link" to="/app">
@@ -1024,33 +1204,59 @@ type AdminRequest = {
   customer_id: string;
   provider_id: string | null;
   pickup: string;
+  pickup_label: string | null;
+  dropoff_label: string | null;
 };
 function MapPreview({
   latitude,
   longitude,
+  label,
+  onSelect,
 }: {
   latitude: string;
   longitude: string;
+  label: string;
+  onSelect: (latitude: number, longitude: number) => void;
 }) {
   const lat = Number(latitude),
     lon = Number(longitude);
   const valid = validCoordinate(latitude, longitude);
-  const span = 0.025;
-  const src = valid
-    ? `https://www.openstreetmap.org/export/embed.html?bbox=${lon - span}%2C${lat - span}%2C${lon + span}%2C${lat + span}&layer=mapnik&marker=${lat}%2C${lon}`
-    : undefined;
+  const tiles = valid ? getOpenStreetMapTiles(lat, lon) : [];
   return (
     <div className="map-preview">
-      <div className="map-label">PICKUP MAP · OPENSTREETMAP</div>
+      <div className="map-label">
+        {label.toUpperCase()} · TAP MAP TO PLACE PIN
+      </div>
       {valid ? (
-        <iframe
-          title={`Map near latitude ${lat}, longitude ${lon}`}
-          src={src}
-          loading="lazy"
-          referrerPolicy="strict-origin"
-        />
+        <button
+          type="button"
+          className="map-raster"
+          aria-label={`Choose ${label.toLowerCase()} location on map`}
+          onClick={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const point = coordinatesAtMapPoint(
+              lat,
+              lon,
+              event.clientX - bounds.left - bounds.width / 2,
+              event.clientY - bounds.top - bounds.height / 2,
+            );
+            onSelect(point.latitude, point.longitude);
+          }}
+        >
+          <div className="map-tile-grid" aria-hidden="true">
+            {tiles.map(({ x, y, z }) => (
+              <img
+                key={`${z}/${x}/${y}`}
+                src={`https://tile.openstreetmap.org/${z}/${x}/${y}.png`}
+                alt=""
+                loading="lazy"
+              />
+            ))}
+          </div>
+          <span className="map-pin" aria-hidden="true" />
+        </button>
       ) : (
-        <p>Enter valid coordinates to see a map.</p>
+        <p>Map location is invalid. Select a location again.</p>
       )}
       <div className="map-credit">
         <span>Map data © OpenStreetMap contributors</span>
@@ -1312,7 +1518,7 @@ function AdminRequestMonitor() {
     const { data, error } = await supabase
       .from("service_requests")
       .select(
-        "id,service_type,status,price,created_at,customer_id,provider_id,pickup",
+        "id,service_type,status,price,created_at,customer_id,provider_id,pickup,pickup_label,dropoff_label",
       )
       .order("created_at", { ascending: false })
       .limit(100);
@@ -1436,7 +1642,12 @@ function AdminRequestMonitor() {
                         {r.status.replaceAll("_", " ")}
                       </span>
                     </td>
-                    <td>{r.pickup}</td>
+                    <td>
+                      {r.pickup_label ?? r.pickup}
+                      {r.dropoff_label && (
+                        <small>Drop-off: {r.dropoff_label}</small>
+                      )}
+                    </td>
                     <td>{r.price === null ? "Not priced" : `₹${r.price}`}</td>
                     <td>{new Date(r.created_at).toLocaleString("en-IN")}</td>
                   </tr>
@@ -1462,6 +1673,8 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
   const [pickupLng, setPickupLng] = useState("80.2707");
   const [dropLat, setDropLat] = useState("13.0604");
   const [dropLng, setDropLng] = useState("80.2496");
+  const [pickupLabel, setPickupLabel] = useState("");
+  const [dropoffLabel, setDropoffLabel] = useState("");
   const [fuelType, setFuelType] = useState<"petrol" | "diesel">("petrol");
   const [litres, setLitres] = useState("5");
   const [jobs, setJobs] = useState<
@@ -1472,10 +1685,16 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
       fuel_type: string | null;
       litres: number | null;
       pickup: string;
+      pickup_label: string | null;
+      dropoff_label: string | null;
     }>
   >([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [quote, setQuote] = useState<{
+    price_inr: number;
+    distance_km?: number;
+  } | null>(null);
   useEffect(() => {
     if (supabase)
       supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -1497,38 +1716,67 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
     if (!supabase || !session) return;
     setBusy(true);
     setNotice("");
-    const pickup = `SRID=4326;POINT(${Number(pickupLng)} ${Number(pickupLat)})`;
-    const dropoff =
-      service === "tow"
-        ? `SRID=4326;POINT(${Number(dropLng)} ${Number(dropLat)})`
-        : null;
-    const { data, error } = await supabase
-      .from("service_requests")
-      .insert({
-        customer_id: session.user.id,
-        service_type: service,
-        status: "requested",
-        pickup,
-        dropoff,
-        fuel_type: service === "fuel" ? fuelType : null,
-        litres: service === "fuel" ? Number(litres) : null,
-      })
-      .select("id")
-      .single();
+    if (!quote) {
+      setNotice("Get a server price estimate before sending the request.");
+      setBusy(false);
+      return;
+    }
+    const { data, error } = await supabase.rpc(
+      "create_priced_service_request",
+      {
+        p_service_type: service,
+        p_pickup_lat: Number(pickupLat),
+        p_pickup_lon: Number(pickupLng),
+        p_pickup_label: pickupLabel.trim(),
+        p_dropoff_lat: service === "tow" ? Number(dropLat) : null,
+        p_dropoff_lon: service === "tow" ? Number(dropLng) : null,
+        p_dropoff_label: service === "tow" ? dropoffLabel.trim() : null,
+        p_fuel_type: service === "fuel" ? fuelType : null,
+        p_litres: service === "fuel" ? Number(litres) : null,
+      },
+    );
     if (error) {
       setNotice(error.message);
       setBusy(false);
       return;
     }
-    const { error: transitionError } = await supabase.rpc(
-      "transition_request",
-      { p_request_id: data.id, p_next: "searching", p_start_otp: null },
-    );
+    const requestId = (data as { id: string }).id;
     setNotice(
-      transitionError
-        ? `Request ${data.id} was created, but dispatch could not start: ${transitionError.message}`
-        : `Request sent. Reference: ${data.id}. An approved online provider can accept it.`,
+      `Request sent · ₹${quote.price_inr} estimated · Reference: ${requestId}. An approved online provider can accept it.`,
     );
+    setBusy(false);
+  }
+  async function getPriceEstimate() {
+    if (
+      !supabase ||
+      !pickupLabel.trim() ||
+      (service === "tow" && !dropoffLabel.trim())
+    ) {
+      setNotice("Enter pickup and drop-off landmarks before estimating.");
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    setQuote(null);
+    const { data, error } = await supabase.functions.invoke("estimate-price", {
+      body: {
+        service_type: service,
+        pickup: { lat: Number(pickupLat), lon: Number(pickupLng) },
+        dropoff:
+          service === "tow"
+            ? { lat: Number(dropLat), lon: Number(dropLng) }
+            : null,
+        fuel_type: service === "fuel" ? fuelType : null,
+        litres: service === "fuel" ? Number(litres) : null,
+      },
+    });
+    if (error || typeof data?.price_inr !== "number") {
+      setNotice(
+        data?.error ?? "Pricing is not configured for this service area yet.",
+      );
+    } else {
+      setQuote({ price_inr: data.price_inr, distance_km: data.distance_km });
+    }
     setBusy(false);
   }
   async function accept(id: string) {
@@ -1592,9 +1840,11 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
                       : "Fuel request"}
                   </b>
                   <span>
+                    {job.pickup_label ?? job.pickup}
+                    {job.dropoff_label ? ` → ${job.dropoff_label}` : ""}
                     {job.fuel_type
-                      ? `${job.fuel_type} · ${job.litres} L`
-                      : job.pickup}
+                      ? ` · ${job.fuel_type} · ${job.litres} L`
+                      : ""}
                   </span>
                   <small>{new Date(job.created_at).toLocaleString()}</small>
                   <button disabled={busy} onClick={() => void accept(job.id)}>
@@ -1611,66 +1861,66 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
               Service
               <select
                 value={service}
-                onChange={(e) => setService(e.target.value as "tow" | "fuel")}
+                onChange={(e) => {
+                  setService(e.target.value as "tow" | "fuel");
+                  setQuote(null);
+                }}
               >
                 <option value="tow">Tow</option>
                 {ENABLE_FUEL_DELIVERY && <option value="fuel">Fuel</option>}
               </select>
             </label>
-            <div className="coordinate-grid">
-              <label>
-                Pickup latitude
-                <input
-                  required
-                  type="number"
-                  step="any"
-                  min="-90"
-                  max="90"
-                  value={pickupLat}
-                  onChange={(e) => setPickupLat(e.target.value)}
-                />
-              </label>
-              <label>
-                Pickup longitude
-                <input
-                  required
-                  type="number"
-                  step="any"
-                  min="-180"
-                  max="180"
-                  value={pickupLng}
-                  onChange={(e) => setPickupLng(e.target.value)}
-                />
-              </label>
-            </div>
-            <MapPreview latitude={pickupLat} longitude={pickupLng} />
+            <label>
+              Pickup landmark or address
+              <input
+                required
+                minLength={3}
+                maxLength={160}
+                placeholder="Near Phoenix Marketcity, Velachery, Chennai"
+                value={pickupLabel}
+                onChange={(e) => {
+                  setPickupLabel(e.target.value);
+                  setQuote(null);
+                }}
+              />
+            </label>
+            <MapPreview
+              label="Pickup"
+              latitude={pickupLat}
+              longitude={pickupLng}
+              onSelect={(lat, lon) => {
+                setPickupLat(String(lat));
+                setPickupLng(String(lon));
+                setQuote(null);
+              }}
+            />
             {service === "tow" ? (
-              <div className="coordinate-grid">
+              <>
                 <label>
-                  Drop-off latitude
+                  Drop-off landmark or address
                   <input
                     required
-                    type="number"
-                    step="any"
-                    min="-90"
-                    max="90"
-                    value={dropLat}
-                    onChange={(e) => setDropLat(e.target.value)}
+                    minLength={3}
+                    maxLength={160}
+                    placeholder="Near Government General Hospital, Park Town, Chennai"
+                    value={dropoffLabel}
+                    onChange={(e) => {
+                      setDropoffLabel(e.target.value);
+                      setQuote(null);
+                    }}
                   />
                 </label>
-                <label>
-                  Drop-off longitude
-                  <input
-                    required
-                    type="number"
-                    step="any"
-                    min="-180"
-                    max="180"
-                    value={dropLng}
-                    onChange={(e) => setDropLng(e.target.value)}
-                  />
-                </label>
-              </div>
+                <MapPreview
+                  label="Drop-off"
+                  latitude={dropLat}
+                  longitude={dropLng}
+                  onSelect={(lat, lon) => {
+                    setDropLat(String(lat));
+                    setDropLng(String(lon));
+                    setQuote(null);
+                  }}
+                />
+              </>
             ) : (
               <div className="coordinate-grid">
                 <label>
@@ -1700,10 +1950,26 @@ function ServiceDesk({ provider = false }: { provider?: boolean }) {
               </div>
             )}
             <p className="notice">
-              Demo request: live zone pricing and map pin selection are not
-              configured yet. No charge is taken.
+              Prices come from the server’s active zone rules. No payment is
+              taken when requesting service.
             </p>
-            <button className="primary-cta" disabled={busy}>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => void getPriceEstimate()}
+            >
+              {busy ? "Checking price…" : "Get price estimate"}
+            </button>
+            {quote && (
+              <p className="notice">
+                Estimated total:{" "}
+                <strong>₹{quote.price_inr.toLocaleString("en-IN")}</strong>
+                {quote.distance_km ? ` · ${quote.distance_km} km` : ""}. Final
+                service request is priced again on the server.
+              </p>
+            )}
+            <button className="primary-cta" disabled={busy || !quote}>
               {busy ? "Sending…" : "Send request"} <ArrowRight size={16} />
             </button>
           </form>
@@ -1733,6 +1999,8 @@ function RouteView() {
     (route.id === "fuel-request" && !ENABLE_FUEL_DELIVERY)
   )
     return <Placeholder title="We can’t find that page" role="404 / ERROR" />;
+  if (route.id === "privacy") return <PublicPolicy kind="privacy" />;
+  if (route.id === "terms") return <PublicPolicy kind="terms" />;
   if (route.id === "onboarding") return <Onboarding />;
   if (route.id === "signup") return <ProviderApplication />;
   if (route.id === "home-map" || route.id === "choose-service")
@@ -1781,4 +2049,3 @@ export default function App() {
     </Routes>
   );
 }
-

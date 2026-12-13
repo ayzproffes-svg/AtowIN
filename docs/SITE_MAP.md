@@ -5,6 +5,8 @@ Route map generated from the Selenium route inventory. The route list is complet
 | ID                  | Route                                                      | Interface                      | Current state                                                   | Screenshot   |
 | ------------------- | ---------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------- | ------------ |
 | landing             | [/](/)                                                     | Landing                        | Partially implemented; role or workflow verification incomplete | Not captured |
+| privacy             | [/privacy](/privacy)                                       | Privacy policy                 | Public policy page; deployment pending                          | Not captured |
+| terms               | [/terms](/terms)                                           | Terms of use                   | Public demo terms page; deployment pending                      | Not captured |
 | login               | [/login](/login)                                           | Login                          | Route inventory only; placeholder status per SCREEN_STATUS.md   | Not captured |
 | signup              | [/signup](/signup)                                         | Signup / Role pick             | Route inventory only; placeholder status per SCREEN_STATUS.md   | Not captured |
 | phone-verify        | [/verify-phone](/verify-phone)                             | Phone verify                   | Route inventory only; placeholder status per SCREEN_STATUS.md   | Not captured |
@@ -54,4 +56,3 @@ Route map generated from the Selenium route inventory. The route list is complet
 ## Screenshots
 
 Run `pnpm --filter @atowin/web-e2e site-map` with network access for Selenium Manager and a Chrome-compatible driver to capture route screenshots. The script targets a deployed HTTPS `BASE_URL`; it does not test localhost.
-
