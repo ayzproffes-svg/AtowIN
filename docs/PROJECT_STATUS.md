@@ -46,7 +46,7 @@ See [SCREEN_STATUS.md](SCREEN_STATUS.md) for all 46 rows. All are route scaffold
 
 ## External access checked
 
-- Supabase dashboard sign-in succeeded. Created dedicated `AtowIN-dev` in `Resolve`, Mumbai (`ap-south-1`, project ref `qvayqsbnqifwjwsurgge`). The unrelated `faultline` project (`ap-northeast-1`) remains untouched. Applied migrations `202612130001`–`003`; verified 14 RLS-enabled public tables, 3 server functions, 2 private storage buckets, and all 3 recorded migration versions.
+- Supabase dashboard sign-in succeeded. Created dedicated `AtowIN-dev` in `Resolve`, Mumbai (`ap-south-1`, project ref `qvayqsbnqifwjwsurgge`). The unrelated `faultline` project (`ap-northeast-1`) remains untouched. Applied migrations `202612130001`–`003`; verified 14 RLS-enabled public tables, 3 server functions, 2 private storage buckets, and all 3 recorded migration versions; the existing Google test user now has a customer `profiles` row.
 - Created private GitHub repository `ayzproffes-svg/AtowIN`; repo-scoped GitHub connector access is enabled. Uploaded 77 source/config/doc files in commit `ab2d4b246312e0def170d50cfd183ffd2020ed1c` on `main`; `.env` values and generated image were excluded.
 - Created Vercel project `atowin` in `Resolve`; its stable staging alias is `https://atowin-resolve18.vercel.app`. Preview `VITE_SUPABASE_URL` and browser-safe `VITE_SUPABASE_ANON_KEY` variables were added. Project is not Git-connected; no custom `staging` environment is configured.
 - Created Google Cloud project `AtowIN OAuth` (`speedy-cargo-517612-p8`), accepted Google's required User Data Policy with approval, created Web OAuth client `AtowIN Web`, configured the Vercel origin and Supabase callback, and added the approved signed-in account as the sole Testing-audience tester. The app is in Testing; public publishing/verification remains.
@@ -78,3 +78,5 @@ See [SCREEN_STATUS.md](SCREEN_STATUS.md) for all 46 rows. All are route scaffold
 - 2026-12-13: fixed the PKCE callback to exchange the parsed authorization code, corrected Vercel Vite output directory, deployed commit `db6618d` to READY staging, and moved Supabase Site URL/callback plus Google JavaScript origin to the stable staging alias. Completed a live Google sign-in; Supabase lists the authenticated Google Social user and staging routes to `/onboarding`.
 
 - 2026-12-13: applied the three Supabase migrations to dedicated AtowIN-dev through its SQL editor, registered versions, and verified 14 RLS-enabled public tables, 3 server functions, and 2 private evidence buckets. Placeholder onboarding/service screens remain; no live service transactions are possible yet.
+
+- 2026-12-13: checked the pre-existing Google auth user after migration, found no profile row because it predated the new-auth trigger, and backfilled only that user as a default customer using Supabase auth metadata. Verified one row was inserted; admin role was not set.
