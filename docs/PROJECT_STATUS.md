@@ -1,6 +1,6 @@
 # PROJECT STATUS
 
-Last updated: 2026-12-13 by Codex
+Last updated: 2026-12-13 by Codex (Supabase dev schema applied)
 
 ## Resume here
 
@@ -25,7 +25,7 @@ Last updated: 2026-12-13 by Codex
 | 10 Remaining screens             | built-not-verified | Routes and Android shared mapping exist; most are placeholders.                                                                                                                                                                                              |
 | 11 Unit/validation tests         | in progress        | Shared tests pass (2/2). Coverage target and backend/flow tests remain unmet. Mobile Jest reports no tests.                                                                                                                                                  |
 | 12 Selenium/Appium/load/security | built-not-verified | Selenium/Appium/k6 scripts exist. Selenium requires deployed HTTPS `BASE_URL`; emulator is absent. No full security/load run.                                                                                                                                |
-| 13 Reporting/CI/CD/deploy        | in progress        | Private GitHub repo contains source; Vercel staging deployment `https://atowin-nll22381u-resolve18.vercel.app` is READY. Preview Supabase variables were added; Git connection, CI/CD and Selenium remain unverified.                                        |
+| 13 Reporting/CI/CD/deploy        | in progress        | Private GitHub repo contains source; Vercel staging deployment `https://atowin-resolve18.vercel.app` is READY. Preview Supabase variables were added; Git connection, CI/CD and Selenium remain unverified.                                        |
 | 14 Docs/handoff                  | in progress        | Setup and status docs exist; clean-machine onboarding remains unverified.                                                                                                                                                                                    |
 
 ## Screen status
@@ -54,7 +54,7 @@ See [SCREEN_STATUS.md](SCREEN_STATUS.md) for all 46 rows. All are route scaffold
 
 ## Remaining blockers
 
-- Apply and validate migrations on `AtowIN-dev`; implement actual onboarding and role access; create/configure Android OAuth client after generating signing SHA-1.
+- Test RLS policies and price/transition RPCs with seeded records; implement actual onboarding and role access; create/configure Android OAuth client after generating signing SHA-1.
 - Maps, Razorpay, FCM, MSG91 and email provider test credentials.
 - Swiggy approval/API details; keep its integration mock-only and disabled until authorized access is documented.
 - Connect Vercel to GitHub/CI; staging Selenium and product-flow verification are outstanding.
@@ -74,7 +74,7 @@ See [SCREEN_STATUS.md](SCREEN_STATUS.md) for all 46 rows. All are route scaffold
 - 2026-12-13: connected to Supabase dashboard after user approval to share basic profile information. Inspected the existing project list read-only; found only unrelated `faultline` (`ap-northeast-1`). GitHub had no accessible repositories; Vercel had no AtowIN project. Supabase plugin remains uninstalled.
 - 2026-12-13: created `AtowIN-dev` in Mumbai, private GitHub repo `ayzproffes-svg/AtowIN`, Vercel project `atowin`, and a READY staging preview. Confirmed `/` and `/app/tow` render. Google web/Android sign-in code is present; provider credentials and an end-to-end login are not configured. Updated SQL security changes are local only and have not been applied.
 - 2026-12-13: uploaded 77 project files to private GitHub `main` (`ab2d4b2`). Created Google Cloud project `AtowIN OAuth` after user confirmation and began OAuth consent-screen configuration. Waiting for confirmation before accepting Google's required User Data Policy. Web production build and web/mobile TypeScript checks completed successfully. OAuth client creation and Supabase provider setup remain.
-- 2026-12-13: completed Google Web OAuth client and consent Testing setup with user approval, enabled the Supabase Auth provider, saved the staging Site URL and `/auth/callback` allowlist, and added the approved signed-in account as the sole tester. Vercel staging deployment from Git commit `8094747` is READY at `https://atowin-nll22381u-resolve18.vercel.app`. End-to-end login remains unverified; unfinished phase work is listed above.
+- 2026-12-13: completed Google Web OAuth client and consent Testing setup with user approval, enabled the Supabase Auth provider, saved the staging Site URL and `/auth/callback` allowlist, and added the approved signed-in account as the sole tester. Vercel staging deployment from Git commit `8094747` is READY at `https://atowin-resolve18.vercel.app`. End-to-end login remains unverified; unfinished phase work is listed above.
 - 2026-12-13: fixed the PKCE callback to exchange the parsed authorization code, corrected Vercel Vite output directory, deployed commit `db6618d` to READY staging, and moved Supabase Site URL/callback plus Google JavaScript origin to the stable staging alias. Completed a live Google sign-in; Supabase lists the authenticated Google Social user and staging routes to `/onboarding`.
 
 - 2026-12-13: applied the three Supabase migrations to dedicated AtowIN-dev through its SQL editor, registered versions, and verified 14 RLS-enabled public tables, 3 server functions, and 2 private evidence buckets. Placeholder onboarding/service screens remain; no live service transactions are possible yet.
